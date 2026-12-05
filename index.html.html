@@ -1,0 +1,1327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ELDERGUARD AI – Intelligent Elderly Fall Detection & Emergency Assistance</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    @keyframes pageEnter {
+      from { opacity: 0; transform: translateY(10px) scale(0.995); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @keyframes egBreathe {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-2.5px); }
+    }
+    @keyframes egWobble {
+      0%, 100% { transform: rotate(-4deg); }
+      50% { transform: rotate(4deg); }
+    }
+    @keyframes egRadar {
+      0% { transform: scale(0.85); opacity: 0.9; }
+      100% { transform: scale(1.45); opacity: 0; }
+    }
+    @keyframes egDash {
+      to { stroke-dashoffset: -24; }
+    }
+    .eg-page-enter { animation: pageEnter 0.32s cubic-bezier(0.22, 1, 0.36, 1) both; }
+    .eg-breathe { animation: egBreathe 2.4s ease-in-out infinite; transform-origin: 90px 114px; }
+    .eg-wobble { animation: egWobble 0.45s ease-in-out infinite; transform-origin: 90px 114px; }
+    .eg-radar-ring { animation: egRadar 1.6s ease-out infinite; transform-origin: center; }
+    .eg-dash-flow { animation: egDash 0.8s linear infinite; }
+  </style>
+</head>
+<body class="min-h-screen bg-[#070D1F] text-slate-100 font-sans overflow-x-hidden">
+  <!-- Ambient Medical Telemetry Glow -->
+  <div class="pointer-events-none fixed inset-0 opacity-30" style="background-image: radial-gradient(circle at 15% 15%, rgba(20,184,166,0.18), transparent 35%), radial-gradient(circle at 85% 80%, rgba(124,58,237,0.16), transparent 40%);"></div>
+
+  <!-- Full-Screen Emergency Alert Overlay -->
+  <div id="emergencyModal" class="hidden fixed inset-0 z-50 bg-red-950/95 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="max-w-xl w-full bg-white text-slate-900 rounded-2xl shadow-2xl border-4 border-red-500 overflow-hidden">
+      <div class="bg-red-600 text-white px-6 py-4 flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div class="w-4 h-4 rounded-full bg-white animate-ping"></div>
+          <div>
+            <p class="text-xs uppercase tracking-widest font-bold text-red-100">SIMULATED EMERGENCY WORKFLOW</p>
+            <h2 class="text-xl font-extrabold">FALL DETECTED — ASSISTANCE TRIGGERED</h2>
+          </div>
+        </div>
+        <button id="modalMuteBtn" class="p-2 rounded-lg bg-red-700 hover:bg-red-800 text-white transition" title="Toggle Warning Tone">
+          <i data-lucide="volume-2" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="p-6 space-y-5">
+        <div class="grid grid-cols-2 gap-3 text-sm bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+          <div><span class="text-slate-500 block text-xs">Patient</span><span id="emPatient" class="font-bold text-slate-900"></span></div>
+          <div><span class="text-slate-500 block text-xs">Detected Timestamp</span><span id="emTime" class="font-bold text-red-700"></span></div>
+          <div><span class="text-slate-500 block text-xs">Peak Magnitude</span><span id="emMag" class="font-bold text-slate-900"></span></div>
+          <div><span class="text-slate-500 block text-xs">Tree Score (Synthetic)</span><span id="emConf" class="font-bold text-purple-700"></span></div>
+        </div>
+
+        <div id="emCountdownBox" class="text-center py-4 bg-red-50 rounded-xl border border-red-200">
+          <p class="text-xs font-semibold uppercase tracking-wider text-red-700 mb-1">Caregiver Escalation Countdown</p>
+          <div id="emCountdownNum" class="text-5xl font-black text-red-600 tabular-nums">15s</div>
+          <p class="text-xs text-slate-600 mt-2 px-4">If you are safe and this was a false alarm, tap below before the timer reaches zero.</p>
+        </div>
+
+        <div id="emEscalatedBox" class="hidden bg-amber-50 border border-amber-300 rounded-xl p-4 space-y-3">
+          <div class="flex items-center gap-2 text-amber-900 font-bold text-sm">
+            <i data-lucide="alert-triangle" class="w-5 h-5 text-amber-600 shrink-0"></i>
+            <span>COUNTDOWN EXPIRED — SIMULATED CAREGIVER WORKFLOW ACTIVE</span>
+          </div>
+          <p class="text-xs text-amber-800"><strong>Test Mode Notice:</strong> No real emergency services (112/911) were contacted. Below is the configured caregiver contact for manual confirmation.</p>
+          <div class="bg-white rounded-lg p-3 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <p id="emCaregiverName" class="text-sm font-bold text-slate-900"></p>
+              <p id="emCaregiverPhone" class="text-xs text-slate-500"></p>
+            </div>
+            <a id="emCallLink" href="tel:+919845012345" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-sm font-bold transition shadow-sm">
+              <i data-lucide="phone" class="w-4 h-4"></i> Call Caregiver (tel:)
+            </a>
+          </div>
+        </div>
+
+        <div class="flex flex-col sm:flex-row gap-3">
+          <button id="cancelAlertBtn" class="flex-1 py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm flex items-center justify-center gap-2 transition shadow-md">
+            <i data-lucide="check-circle-2" class="w-5 h-5"></i> I'm Safe – Cancel Alert
+          </button>
+          <button id="openEmergencyPageBtn" class="py-3 px-4 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-semibold text-sm transition">
+            Open Emergency Panel
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toastBox" class="hidden fixed bottom-5 right-5 z-40 bg-slate-900 text-white border border-cyan-500/40 px-4 py-3 rounded-xl shadow-xl flex items-center gap-2.5 text-sm">
+    <i data-lucide="sparkles" class="w-4 h-4 text-cyan-400 shrink-0"></i>
+    <span id="toastText"></span>
+  </div>
+
+  <div class="flex flex-col lg:flex-row min-h-screen relative z-10">
+    <!-- Sidebar -->
+    <aside id="sidebar" class="fixed inset-y-0 left-0 z-30 w-68 bg-[#0B132B] border-r border-slate-800/80 flex flex-col transition-transform duration-200 -translate-x-full lg:static lg:translate-x-0">
+      <div class="p-5 border-b border-slate-800/80 flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-teal-400 to-cyan-600 flex items-center justify-center shadow-lg shadow-cyan-500/20">
+            <i data-lucide="heart-pulse" class="w-6 h-6 text-slate-950"></i>
+          </div>
+          <div>
+            <h1 class="text-base font-extrabold tracking-tight text-white">ELDERGUARD AI</h1>
+            <p class="text-[11px] text-cyan-400 font-medium">Edge Fall Detection</p>
+          </div>
+        </div>
+        <button id="closeSidebarBtn" class="lg:hidden p-1.5 text-slate-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+
+      <div class="px-4 pt-4">
+        <button data-nav="demo" class="nav-btn w-full py-2.5 px-3 rounded-xl text-xs font-bold flex items-center justify-between transition bg-purple-950/70 hover:bg-purple-900/80 text-purple-200 border border-purple-700/50">
+          <span class="flex items-center gap-2"><i data-lucide="play-circle" class="w-4 h-4 text-purple-300"></i> Live Demonstration Mode</span>
+          <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+        </button>
+      </div>
+
+      <nav id="navList" class="flex-1 overflow-y-auto px-3 py-4 space-y-1">
+        <button data-nav="dashboard" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition text-cyan-300 bg-teal-500/20 border border-cyan-500/30"><i data-lucide="heart-pulse" class="w-4 h-4"></i><span>Dashboard</span></button>
+        <button data-nav="sensors" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition text-slate-300 hover:bg-slate-800/60"><i data-lucide="activity" class="w-4 h-4"></i><span>Live Sensor Monitoring</span></button>
+        <button data-nav="features" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition text-slate-300 hover:bg-slate-800/60"><i data-lucide="layers" class="w-4 h-4"></i><span>Feature Extraction</span></button>
+        <button data-nav="model" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition text-slate-300 hover:bg-slate-800/60"><i data-lucide="git-branch" class="w-4 h-4"></i><span>Decision Tree Model</span></button>
+        <button data-nav="detection" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition text-slate-300 hover:bg-slate-800/60"><i data-lucide="shield-alert" class="w-4 h-4"></i><span>Fall Detection</span></button>
+        <button data-nav="emergency" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition text-slate-300 hover:bg-slate-800/60"><i data-lucide="bell" class="w-4 h-4"></i><span>Emergency Assistance</span></button>
+        <button data-nav="history" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition text-slate-300 hover:bg-slate-800/60"><i data-lucide="history" class="w-4 h-4"></i><span>Event History</span></button>
+        <button data-nav="analytics" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition text-slate-300 hover:bg-slate-800/60"><i data-lucide="bar-chart-3" class="w-4 h-4"></i><span>Analytics & Reports</span></button>
+        <button data-nav="architecture" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition text-slate-300 hover:bg-slate-800/60"><i data-lucide="cpu" class="w-4 h-4"></i><span>Edge Architecture</span></button>
+        <button data-nav="about" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition text-slate-300 hover:bg-slate-800/60"><i data-lucide="book-open" class="w-4 h-4"></i><span>About Project</span></button>
+      </nav>
+
+      <div class="p-4 border-t border-slate-800/80 text-xs space-y-2 bg-[#080F24]">
+        <div class="flex items-center justify-between">
+          <span class="text-slate-400">Sensor Stream</span>
+          <span id="sidebarStreamLabel" class="font-semibold text-emerald-400 flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> 50 Hz Sim
+          </span>
+        </div>
+        <div class="flex items-center justify-between">
+          <span class="text-slate-400">Edge Analytics</span>
+          <span class="text-cyan-400 font-semibold">Local (Offline-Ready)</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Shell -->
+    <div class="flex-1 flex flex-col min-w-0">
+      <header class="bg-[#0B132B]/90 backdrop-blur border-b border-slate-800 px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-20">
+        <div class="flex items-center gap-3">
+          <button id="openSidebarBtn" class="lg:hidden p-2 rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700"><i data-lucide="menu" class="w-5 h-5"></i></button>
+          <div>
+            <div class="flex items-center gap-2">
+              <h2 id="pageTitle" class="text-base sm:text-lg font-bold text-white">Dashboard</h2>
+              <span id="dataSourceBadge" class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold bg-cyan-950 text-cyan-300 border border-cyan-800">SIMULATED DATA</span>
+            </div>
+            <p id="headerPatientSub" class="text-xs text-slate-400">Patient: Ramesh Sharma • ID: EG-2026-4819</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <span id="headerStatusBadge"></span>
+          <button id="headerToggleStreamBtn" class="px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30">
+            <i data-lucide="pause" class="w-3.5 h-3.5"></i> <span>Pause</span>
+          </button>
+          <button id="headerTestAlertBtn" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-red-600 hover:bg-red-700 text-white flex items-center gap-1.5 transition shadow-sm">
+            <i data-lucide="bell" class="w-3.5 h-3.5"></i> Test Alert
+          </button>
+        </div>
+      </header>
+
+      <main id="mainContent" class="flex-1 p-4 sm:p-6 space-y-6 overflow-y-auto eg-page-enter">
+        <!-- 1. DASHBOARD -->
+        <section id="page-dashboard" class="page-section space-y-6">
+          <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+            <div class="xl:col-span-2 bg-white text-slate-900 rounded-2xl shadow-lg hover:shadow-xl transition-all duration-300 p-5 border border-slate-200">
+              <div class="flex items-start justify-between gap-4 mb-4">
+                <div class="flex items-center gap-3">
+                  <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-teal-500 to-cyan-600 text-white flex items-center justify-center font-bold text-lg shadow">
+                    <i data-lucide="user" class="w-6 h-6"></i>
+                  </div>
+                  <div>
+                    <div class="flex items-center gap-2">
+                      <h3 id="dashPatientName" class="text-lg font-extrabold text-slate-900">Ramesh Sharma</h3>
+                      <span id="dashPatientAge" class="text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-semibold">74 yrs</span>
+                    </div>
+                    <p id="dashPatientMeta" class="text-xs text-slate-500">ID: EG-2026-4819 • Bedroom 2A (Home Edge Node)</p>
+                  </div>
+                </div>
+                <button id="editProfileBtn" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center gap-1.5 transition">
+                  <i data-lucide="edit-3" class="w-3.5 h-3.5"></i> Edit Profile
+                </button>
+              </div>
+              <div id="profileEditForm" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200 mb-3">
+                <div><label class="text-xs font-semibold text-slate-600">Patient Name</label><input id="inpName" class="mt-1 w-full px-3 py-1.5 rounded-lg border border-slate-300 text-sm" /></div>
+                <div><label class="text-xs font-semibold text-slate-600">Age</label><input id="inpAge" type="number" class="mt-1 w-full px-3 py-1.5 rounded-lg border border-slate-300 text-sm" /></div>
+                <div><label class="text-xs font-semibold text-slate-600">Emergency Contact Name</label><input id="inpContactName" class="mt-1 w-full px-3 py-1.5 rounded-lg border border-slate-300 text-sm" /></div>
+                <div><label class="text-xs font-semibold text-slate-600">Emergency Phone</label><input id="inpContactPhone" class="mt-1 w-full px-3 py-1.5 rounded-lg border border-slate-300 text-sm" /></div>
+                <div class="sm:col-span-2 flex justify-end">
+                  <button id="saveProfileBtn" class="px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold flex items-center gap-1.5">Save Demo Profile</button>
+                </div>
+              </div>
+              <div id="profileStatsGrid" class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
+                <div class="bg-slate-50 p-3 rounded-xl border border-slate-200"><span class="text-[11px] text-slate-500 block">Monitoring Status</span><span id="dashMonStatus" class="font-bold text-emerald-700 block mt-0.5">Active</span></div>
+                <div class="bg-slate-50 p-3 rounded-xl border border-slate-200"><span class="text-[11px] text-slate-500 block">Device Connection</span><span class="font-bold text-cyan-700 block mt-0.5">Simulated Stream</span></div>
+                <div class="bg-slate-50 p-3 rounded-xl border border-slate-200"><span class="text-[11px] text-slate-500 block">Last Sensor Update</span><span id="dashLastUpdate" class="font-mono font-bold text-slate-800 block mt-0.5">--:--:--</span></div>
+                <div class="bg-slate-50 p-3 rounded-xl border border-slate-200"><span class="text-[11px] text-slate-500 block">Emergency Contact</span><span id="dashContactName" class="font-bold text-slate-800 text-xs block mt-0.5 truncate">Priya Sharma</span><span id="dashContactPhone" class="text-[11px] text-slate-500">+91-98450-12345</span></div>
+              </div>
+            </div>
+
+            <div class="bg-white text-slate-900 rounded-2xl shadow-lg hover:shadow-xl transition-all duration-300 p-5 border border-slate-200 flex flex-col justify-between">
+              <div class="flex items-center justify-between mb-3"><h3 class="text-sm font-extrabold uppercase tracking-wider text-slate-700">System Status</h3><i data-lucide="cpu" class="w-4 h-4 text-teal-600"></i></div>
+              <div class="space-y-2.5 text-sm">
+                <div class="flex items-center justify-between py-1.5 border-b border-slate-100"><span class="text-slate-600">Sensor</span><span id="sysSensor" class="font-bold text-teal-700">Connected (Simulated)</span></div>
+                <div class="flex items-center justify-between py-1.5 border-b border-slate-100"><span class="text-slate-600">Edge Analytics</span><span class="font-bold text-emerald-700">Active (Local)</span></div>
+                <div class="flex items-center justify-between py-1.5 border-b border-slate-100"><span class="text-slate-600">Decision Tree</span><span class="font-bold text-purple-700">Ready (180 train)</span></div>
+                <div class="flex items-center justify-between py-1.5"><span class="text-slate-600">Emergency Service</span><span class="font-bold text-amber-700">Test Mode (Simulated)</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- KPI Cards -->
+          <div class="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-3">
+            <div class="bg-white text-slate-900 rounded-2xl p-4 border border-slate-200 shadow-sm"><span class="text-xs font-semibold text-slate-500">X-Axis</span><div id="kpiX" class="text-2xl font-black text-cyan-700 mt-1 tabular-nums">0.00 g</div></div>
+            <div class="bg-white text-slate-900 rounded-2xl p-4 border border-slate-200 shadow-sm"><span class="text-xs font-semibold text-slate-500">Y-Axis</span><div id="kpiY" class="text-2xl font-black text-teal-700 mt-1 tabular-nums">0.00 g</div></div>
+            <div class="bg-white text-slate-900 rounded-2xl p-4 border border-slate-200 shadow-sm"><span class="text-xs font-semibold text-slate-500">Z-Axis</span><div id="kpiZ" class="text-2xl font-black text-indigo-700 mt-1 tabular-nums">1.00 g</div></div>
+            <div class="bg-white text-slate-900 rounded-2xl p-4 border border-slate-200 shadow-sm"><span class="text-xs font-semibold text-slate-500">Magnitude</span><div id="kpiMag" class="text-2xl font-black text-slate-900 mt-1 tabular-nums">1.00 g</div></div>
+            <div class="bg-white text-slate-900 rounded-2xl p-4 border border-slate-200 shadow-sm col-span-2"><span class="text-xs font-semibold text-slate-500">Activity Classification</span><div id="kpiClass" class="mt-2"></div></div>
+            <div class="bg-white text-slate-900 rounded-2xl p-4 border border-slate-200 shadow-sm col-span-2 xl:col-span-1"><span class="text-[11px] font-semibold text-slate-500 block">Model Score (Synthetic)</span><div id="kpiScore" class="text-2xl font-black text-purple-700 mt-1 tabular-nums">100%</div><span id="kpiLat" class="text-[10px] text-slate-400">0.05 ms</span></div>
+          </div>
+
+          <!-- Creative Live Posture Twin + Radial G-Force Gauge -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div id="postureTwinCard" class="relative flex flex-col items-center justify-center bg-slate-950 rounded-2xl border border-slate-800 p-4 overflow-hidden">
+              <div class="w-full flex items-center justify-between text-[11px] font-bold text-slate-400 mb-1">
+                <span class="uppercase tracking-wider text-cyan-400">Live Posture Twin</span>
+                <span id="postureTiltText" class="font-mono text-slate-300">Tilt: 0°</span>
+              </div>
+              <svg viewBox="0 0 180 140" class="w-44 h-36">
+                <ellipse id="postureFloorOuter" cx="90" cy="118" rx="58" ry="11" fill="none" stroke="#10b981" stroke-width="1.2" opacity="0.45"></ellipse>
+                <ellipse id="postureFloorPulse" cx="90" cy="118" rx="42" ry="8" fill="none" stroke="#10b981" stroke-width="1.5" class="eg-radar-ring"></ellipse>
+                <g id="postureBodyGroup" style="transform-origin: 90px 114px; transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);">
+                  <g id="postureAnimGroup" class="eg-breathe">
+                    <circle id="postureHead" cx="90" cy="34" r="10" fill="#10b981" opacity="0.9"></circle>
+                    <line x1="90" y1="45" x2="90" y2="82" stroke="#e2e8f0" stroke-width="7" stroke-linecap="round"></line>
+                    <circle cx="90" cy="70" r="5" fill="#22d3ee"></circle>
+                    <circle cx="90" cy="70" r="9" fill="none" stroke="#22d3ee" stroke-width="1.5" class="eg-radar-ring"></circle>
+                    <line x1="90" y1="52" x2="70" y2="70" stroke="#cbd5e1" stroke-width="4.5" stroke-linecap="round"></line>
+                    <line x1="90" y1="52" x2="110" y2="70" stroke="#cbd5e1" stroke-width="4.5" stroke-linecap="round"></line>
+                    <line x1="90" y1="82" x2="77" y2="114" stroke="#94a3b8" stroke-width="5" stroke-linecap="round"></line>
+                    <line x1="90" y1="82" x2="103" y2="114" stroke="#94a3b8" stroke-width="5" stroke-linecap="round"></line>
+                  </g>
+                </g>
+              </svg>
+              <div class="w-full flex items-center justify-between text-[11px] text-slate-400 mt-1">
+                <span id="postureVecText">Vector (0.0, 0.0, 1.0)</span>
+                <span id="postureMagText" class="font-mono font-bold text-white">1.00 g</span>
+              </div>
+            </div>
+
+            <div class="bg-slate-950 rounded-2xl border border-slate-800 p-4 flex flex-col items-center justify-center">
+              <div class="w-full flex items-center justify-between text-[11px] font-bold text-slate-400 mb-1">
+                <span class="uppercase tracking-wider text-purple-400">G-Force Telemetry</span>
+                <span class="font-mono text-white">0 – 4.5 g</span>
+              </div>
+              <svg viewBox="0 0 180 110" class="w-44 h-28">
+                <path d="M 20 95 A 70 70 0 0 1 160 95" fill="none" stroke="#1e293b" stroke-width="12" stroke-linecap="round"></path>
+                <path d="M 20 95 A 70 70 0 0 1 90 25" fill="none" stroke="#10b981" stroke-width="12" stroke-linecap="round" opacity="0.7"></path>
+                <path d="M 90 25 A 70 70 0 0 1 138 44" fill="none" stroke="#f59e0b" stroke-width="12" opacity="0.75"></path>
+                <path d="M 138 44 A 70 70 0 0 1 160 95" fill="none" stroke="#ef4444" stroke-width="12" stroke-linecap="round" opacity="0.85"></path>
+                <g id="gaugeNeedle" style="transform-origin: 90px 95px; transform: rotate(-50deg); transition: transform 0.25s ease-out;">
+                  <line id="gaugeNeedleLine" x1="90" y1="95" x2="90" y2="34" stroke="#22d3ee" stroke-width="3.5" stroke-linecap="round"></line>
+                  <circle cx="90" cy="95" r="6" fill="#f8fafc"></circle>
+                </g>
+                <text id="gaugeValText" x="90" y="82" text-anchor="middle" fill="#f8fafc" font-size="14" font-weight="bold">1.00 g</text>
+              </svg>
+              <div class="text-[11px] text-slate-400">Impact Threshold: <span class="text-red-400 font-semibold">&gt; 2.50 g</span></div>
+            </div>
+          </div>
+
+          <!-- Live Chart + Quick Scenarios -->
+          <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+            <div class="xl:col-span-2 bg-white text-slate-900 rounded-2xl shadow-lg p-5 border border-slate-200">
+              <div class="flex items-center justify-between mb-4">
+                <div><h3 class="text-base font-extrabold text-slate-900">Real-Time 3-Axis & Magnitude Stream</h3><p id="dashChartSub" class="text-xs text-slate-500">Magnitude = √(X² + Y² + Z²) • Sampling Rate: 50 Hz (SIMULATED)</p></div>
+                <button data-nav="sensors" class="nav-btn text-xs font-bold text-teal-700 hover:text-teal-800 flex items-center gap-1">Full Sensor View →</button>
+              </div>
+              <div class="relative h-64"><canvas id="dashChart"></canvas></div>
+            </div>
+
+            <div class="bg-white text-slate-900 rounded-2xl shadow-lg p-5 border border-slate-200 flex flex-col justify-between">
+              <div>
+                <h3 class="text-base font-extrabold text-slate-900 mb-1">Fall Detection Simulator</h3>
+                <p class="text-xs text-slate-500 mb-4">Each button generates a 25-sample window and runs feature extraction + Decision Tree inference.</p>
+                <div class="space-y-2.5">
+                  <button onclick="runScenarioSequence('NORMAL ACTIVITY')" class="w-full py-3 px-4 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-900 font-bold text-sm flex items-center justify-between transition"><span>Simulate Normal Activity</span><span>→</span></button>
+                  <button onclick="runScenarioSequence('ABNORMAL MOVEMENT')" class="w-full py-3 px-4 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 font-bold text-sm flex items-center justify-between transition"><span>Simulate Abnormal Movement</span><span>→</span></button>
+                  <button onclick="runScenarioSequence('FALL DETECTED')" class="w-full py-3 px-4 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-sm flex items-center justify-between transition shadow-md"><span>Simulate Fall Event</span><span>→</span></button>
+                </div>
+              </div>
+              <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+                <span>Avg Edge Latency: <strong id="dashAvgLat" class="text-purple-700">0.05 ms</strong></span>
+                <span>Logged Events: <strong id="dashEventCount" class="text-slate-800">0</strong></span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. LIVE SENSOR MONITORING -->
+        <section id="page-sensors" class="page-section hidden space-y-6">
+          <div class="bg-white text-slate-900 rounded-2xl shadow-lg p-5 border border-slate-200 flex flex-wrap items-center justify-between gap-4">
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="btnStartSensor" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">Start Sensor</button>
+              <button id="btnPauseSensor" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold">Pause Sensor</button>
+              <button id="btnResetSensor" class="px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold">Reset Sensor</button>
+            </div>
+            <div class="flex items-center gap-3">
+              <label class="text-xs font-bold text-slate-600">Sampling Rate:</label>
+              <select id="samplingRateSelect" class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-bold bg-slate-50">
+                <option value="10">10 Hz</option>
+                <option value="25">25 Hz</option>
+                <option value="50" selected>50 Hz (Default)</option>
+                <option value="100">100 Hz</option>
+              </select>
+              <span class="px-2.5 py-1 rounded-lg text-xs font-bold bg-cyan-100 text-cyan-800">SIMULATED STREAM</span>
+            </div>
+          </div>
+
+          <div class="bg-white text-slate-900 rounded-2xl shadow-lg p-5 border border-slate-200">
+            <h3 class="text-base font-extrabold mb-1">Combined Acceleration & Magnitude (√(X² + Y² + Z²))</h3>
+            <p class="text-xs text-slate-500 mb-4">Current Magnitude: <strong id="senMagText">1.00 g</strong></p>
+            <div class="relative h-64"><canvas id="combinedChart"></canvas></div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <div class="bg-white text-slate-900 rounded-2xl shadow p-4 border border-slate-200"><div class="flex justify-between mb-2"><h4 class="text-sm font-bold">Live X-Axis</h4><span id="senXVal" class="font-mono text-sm font-extrabold text-cyan-700">0.000 g</span></div><div class="relative h-44"><canvas id="chartX"></canvas></div></div>
+            <div class="bg-white text-slate-900 rounded-2xl shadow p-4 border border-slate-200"><div class="flex justify-between mb-2"><h4 class="text-sm font-bold">Live Y-Axis</h4><span id="senYVal" class="font-mono text-sm font-extrabold text-emerald-700">0.000 g</span></div><div class="relative h-44"><canvas id="chartY"></canvas></div></div>
+            <div class="bg-white text-slate-900 rounded-2xl shadow p-4 border border-slate-200"><div class="flex justify-between mb-2"><h4 class="text-sm font-bold">Live Z-Axis</h4><span id="senZVal" class="font-mono text-sm font-extrabold text-indigo-700">1.000 g</span></div><div class="relative h-44"><canvas id="chartZ"></canvas></div></div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="bg-white text-slate-900 rounded-2xl shadow-lg p-5 border border-slate-200 space-y-4">
+              <h3 class="text-base font-extrabold">Manual Sensor Input Tester</h3>
+              <form id="manualForm" class="space-y-4">
+                <div class="grid grid-cols-3 gap-3">
+                  <div><label class="text-xs font-bold text-slate-600">X-Axis (g)</label><input id="manX" type="number" step="0.01" value="0.15" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-mono" /></div>
+                  <div><label class="text-xs font-bold text-slate-600">Y-Axis (g)</label><input id="manY" type="number" step="0.01" value="0.08" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-mono" /></div>
+                  <div><label class="text-xs font-bold text-slate-600">Z-Axis (g)</label><input id="manZ" type="number" step="0.01" value="0.98" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-mono" /></div>
+                </div>
+                <p id="manualErr" class="hidden text-xs font-semibold text-red-600 bg-red-50 p-2 rounded-lg border border-red-200"></p>
+                <div class="flex flex-wrap gap-2">
+                  <button type="submit" class="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold">Run Classification</button>
+                  <button type="button" onclick="setManualPreset(0.08,0.04,0.99)" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">Preset: Resting</button>
+                  <button type="button" onclick="setManualPreset(2.35,-1.60,2.10)" class="px-3 py-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 text-xs font-semibold">Preset: High Impact</button>
+                </div>
+              </form>
+              <div class="pt-4 border-t border-slate-200">
+                <div class="flex justify-between mb-2"><h4 class="text-xs font-extrabold uppercase text-slate-600">Zero-G Calibration Offsets</h4><button onclick="resetCal()" class="text-xs text-teal-700 font-bold hover:underline">Reset Offsets</button></div>
+                <div class="grid grid-cols-3 gap-3 text-xs">
+                  <div><label>X: <span id="calXVal">0.00</span>g</label><input id="calX" type="range" min="-0.5" max="0.5" step="0.02" value="0" class="w-full accent-teal-600" /></div>
+                  <div><label>Y: <span id="calYVal">0.00</span>g</label><input id="calY" type="range" min="-0.5" max="0.5" step="0.02" value="0" class="w-full accent-teal-600" /></div>
+                  <div><label>Z: <span id="calZVal">0.00</span>g</label><input id="calZ" type="range" min="-0.5" max="0.5" step="0.02" value="0" class="w-full accent-teal-600" /></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="bg-white text-slate-900 rounded-2xl shadow-lg p-5 border border-slate-200 space-y-4">
+              <div class="flex items-center justify-between"><h3 class="text-base font-extrabold">Hardware Integration Readiness (ESP32 / RPi)</h3><span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700">Hardware: Disconnected</span></div>
+              <p class="text-xs text-slate-600">Endpoint Design: <code class="bg-slate-100 px-1.5 py-0.5 rounded font-mono text-teal-800">POST /api/v1/sensors/accelerometer</code></p>
+              <textarea id="jsonInputBox" rows="5" class="w-full p-3 rounded-xl bg-slate-950 text-cyan-300 font-mono text-xs border border-slate-800">{
+  "deviceId": "ESP32-IMU-01",
+  "samplingRateHz": 50,
+  "readings": [{ "x": 2.45, "y": -1.82, "z": 1.95 }]
+}</textarea>
+              <p id="jsonMsg" class="hidden text-xs p-2.5 rounded-lg font-medium"></p>
+              <button id="validateJsonBtn" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold">Validate & Load JSON Reading</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. FEATURE EXTRACTION -->
+        <section id="page-features" class="page-section hidden space-y-6">
+          <div class="bg-white text-slate-900 rounded-2xl shadow-lg p-5 border border-slate-200">
+            <h3 class="text-base font-extrabold mb-1">Edge Signal Processing Pipeline</h3>
+            <p class="text-xs text-slate-500 mb-5">Live transformation of 25-sample sliding windows into 9 Decision Tree features.</p>
+            <div id="pipelineCards" class="grid grid-cols-1 sm:grid-cols-5 gap-3"></div>
+          </div>
+          <div class="bg-white text-slate-900 rounded-2xl shadow-lg p-5 border border-slate-200">
+            <h3 class="text-base font-extrabold mb-3">Extracted ML Features (Current Window)</h3>
+            <div class="overflow-x-auto"><table class="w-full text-left text-sm"><thead><tr class="border-b border-slate-200 text-xs uppercase text-slate-500"><th class="py-2 px-3">#</th><th class="py-2 px-3">Feature</th><th class="py-2 px-3">Formula</th><th class="py-2 px-3">Live Value</th><th class="py-2 px-3">Normal Range</th><th class="py-2 px-3">Purpose</th></tr></thead><tbody id="featuresTableBody" class="divide-y divide-slate-100"></tbody></table></div>
+          </div>
+          <div class="bg-white text-slate-900 rounded-2xl shadow-lg p-5 border border-slate-200">
+            <h3 class="text-sm font-extrabold mb-3">Latest Raw Readings Feeding Current Window (Last 8 Samples)</h3>
+            <div class="overflow-x-auto"><table class="w-full text-left text-xs font-mono"><thead><tr class="border-b border-slate-200 text-slate-500"><th class="py-2 px-3">Time</th><th class="py-2 px-3">X (g)</th><th class="py-2 px-3">Y (g)</th><th class="py-2 px-3">Z (g)</th><th class="py-2 px-3">Magnitude (g)</th></tr></thead><tbody id="rawWindowBody" class="divide-y divide-slate-100"></tbody></table></div>
+          </div>
+        </section>
+
+        <!-- 4. DECISION TREE MODEL -->
+        <section id="page-model" class="page-section hidden space-y-6">
+          <div class="bg-purple-950/60 border border-purple-700/60 text-purple-100 rounded-2xl p-4 text-xs">
+            <strong>Synthetic Demonstration Model:</strong> CART Decision Tree trained in-browser on <strong>180</strong> synthetic training windows and evaluated on <strong>90</strong> held-out synthetic test windows (no data leakage). Synthetic metrics demonstrate pipeline behavior and do not prove real-world clinical accuracy.
+          </div>
+          <div class="grid grid-cols-2 lg:grid-cols-5 gap-4">
+            <div class="bg-white text-slate-900 rounded-2xl p-4 border border-slate-200 shadow-sm"><span class="text-xs text-slate-500">Training Status</span><div class="text-lg font-extrabold text-emerald-700 mt-1">Trained & Ready</div><span class="text-[11px] text-slate-400">180 train / 90 test</span></div>
+            <div class="bg-white text-slate-900 rounded-2xl p-4 border border-slate-200 shadow-sm"><span class="text-xs text-slate-500">Test Accuracy</span><div id="modAcc" class="text-2xl font-black text-purple-700 mt-1">--%</div></div>
+            <div class="bg-white text-slate-900 rounded-2xl p-4 border border-slate-200 shadow-sm"><span class="text-xs text-slate-500">Macro Precision</span><div id="modPrec" class="text-2xl font-black text-slate-900 mt-1">--%</div></div>
+            <div class="bg-white text-slate-900 rounded-2xl p-4 border border-slate-200 shadow-sm"><span class="text-xs text-slate-500">Macro Recall</span><div id="modRec" class="text-2xl font-black text-slate-900 mt-1">--%</div></div>
+            <div class="bg-white text-slate-900 rounded-2xl p-4 border border-slate-200 shadow-sm"><span class="text-xs text-slate-500">Tree Max Depth</span><select id="treeDepthSelect" class="mt-1 px-2.5 py-1 rounded-lg border border-slate-300 text-sm font-bold"><option value="2">Depth 2</option><option value="3">Depth 3</option><option value="4" selected>Depth 4</option><option value="5">Depth 5</option></select></div>
+          </div>
+          <div class="bg-white text-slate-900 rounded-2xl shadow-lg p-5 border border-slate-200 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2"><div><h3 class="text-base font-extrabold">Decision Tree Structure & Live Prediction Path</h3><p class="text-xs text-slate-500">Animated cyan edges show the exact path taken by the current sensor window.</p></div><span id="modelPredBadge"></span></div>
+            <div id="treeSvgContainer" class="w-full overflow-x-auto bg-slate-950 rounded-xl border border-slate-800 p-3"></div>
+            <div id="treePathBox" class="bg-slate-50 rounded-xl p-3.5 border border-slate-200 text-xs"></div>
+          </div>
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="bg-white text-slate-900 rounded-2xl shadow-lg p-5 border border-slate-200">
+              <h3 class="text-base font-extrabold mb-3">Confusion Matrix (Held-Out Synthetic Test Set)</h3>
+              <div id="confusionMatrixBox" class="overflow-x-auto"></div>
+            </div>
+            <div class="bg-white text-slate-900 rounded-2xl shadow-lg p-5 border border-slate-200">
+              <h3 class="text-base font-extrabold mb-3">Feature Importance (Gini Gain %)</h3>
+              <div class="relative h-60"><canvas id="featImpChart"></canvas></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 5. FALL DETECTION -->
+        <section id="page-detection" class="page-section hidden space-y-6">
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+            <div class="bg-white text-slate-900 rounded-2xl shadow-lg p-6 border-2 border-emerald-200 flex flex-col justify-between">
+              <div><span class="text-xs font-extrabold uppercase text-emerald-700">Scenario A</span><h3 class="text-xl font-black mt-1">Normal Activity</h3><p class="text-xs text-slate-600 mt-2">Simulates walking, sitting, and standing with steady ~1.0g baseline.</p></div>
+              <button onclick="runScenarioSequence('NORMAL ACTIVITY')" class="mt-5 w-full py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm">Simulate Normal Activity</button>
+            </div>
+            <div class="bg-white text-slate-900 rounded-2xl shadow-lg p-6 border-2 border-amber-200 flex flex-col justify-between">
+              <div><span class="text-xs font-extrabold uppercase text-amber-700">Scenario B</span><h3 class="text-xl font-black mt-1">Abnormal Movement</h3><p class="text-xs text-slate-600 mt-2">Simulates sudden stumble or postural instability with elevated variance.</p></div>
+              <button onclick="runScenarioSequence('ABNORMAL MOVEMENT')" class="mt-5 w-full py-3.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-sm">Simulate Abnormal Movement</button>
+            </div>
+            <div class="bg-white text-slate-900 rounded-2xl shadow-lg p-6 border-2 border-red-300 flex flex-col justify-between">
+              <div><span class="text-xs font-extrabold uppercase text-red-700">Scenario C</span><h3 class="text-xl font-black mt-1">Fall Event</h3><p class="text-xs text-slate-600 mt-2">Simulates free-fall dip, high impact peak, and post-fall horizontal inactivity.</p></div>
+              <button onclick="runScenarioSequence('FALL DETECTED')" class="mt-5 w-full py-3.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-sm shadow-md">Simulate Fall Event</button>
+            </div>
+          </div>
+          <div class="bg-white text-slate-900 rounded-2xl shadow-lg p-5 border border-slate-200">
+            <div class="flex justify-between mb-3"><h3 class="text-base font-extrabold">Live Detection Magnitude Waveform</h3><span id="detPredBadge"></span></div>
+            <div class="relative h-56"><canvas id="detChart"></canvas></div>
+          </div>
+        </section>
+
+        <!-- 6. EMERGENCY ASSISTANCE -->
+        <section id="page-emergency" class="page-section hidden space-y-6">
+          <div class="bg-amber-50 border border-amber-300 text-amber-950 rounded-2xl p-4 text-xs">
+            <strong>Safety & Simulation Notice:</strong> ElderGuard AI operates in <strong>Simulated Test Mode</strong> by default. It never automatically dials emergency services.
+          </div>
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="bg-white text-slate-900 rounded-2xl shadow-lg p-6 border border-slate-200 space-y-4">
+              <h3 class="text-base font-extrabold">Emergency Workflow Controls</h3>
+              <div><label class="text-xs font-bold text-slate-600 block mb-1">Safety Countdown Duration: <span id="cfgCountdownLabel" class="text-red-600">15 seconds</span></label><input id="cfgCountdownRange" type="range" min="5" max="30" step="5" value="15" class="w-full accent-red-600" /></div>
+              <div class="flex items-center justify-between py-2 border-t border-slate-100 text-sm"><span>Warning Audio Tone</span><button id="toggleMuteBtn" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold text-xs">Enabled</button></div>
+              <button id="pageTestAlertBtn" class="w-full py-3.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-sm shadow-md">Trigger Test Emergency Alert</button>
+            </div>
+            <div class="bg-white text-slate-900 rounded-2xl shadow-lg p-6 border border-slate-200 space-y-4">
+              <h3 class="text-base font-extrabold">Configured Caregiver Contact</h3>
+              <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2 text-sm">
+                <div class="flex justify-between"><span class="text-slate-500">Contact Name</span><span id="emPageContactName" class="font-bold">Priya Sharma (Daughter)</span></div>
+                <div class="flex justify-between"><span class="text-slate-500">Phone Number</span><span id="emPageContactPhone" class="font-mono font-bold text-teal-700">+91-98450-12345</span></div>
+              </div>
+              <a id="emPageCallLink" href="tel:+919845012345" class="w-full py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm flex items-center justify-center gap-2">Open Phone Dialer</a>
+            </div>
+          </div>
+        </section>
+
+        <!-- 7. EVENT HISTORY -->
+        <section id="page-history" class="page-section hidden space-y-6">
+          <div class="bg-white text-slate-900 rounded-2xl shadow-lg p-5 border border-slate-200 flex flex-wrap items-center justify-between gap-4">
+            <div class="flex flex-wrap gap-2">
+              <button onclick="setHistoryFilter('ALL')" class="hist-filter px-3 py-1.5 rounded-lg text-xs font-bold bg-teal-600 text-white">ALL</button>
+              <button onclick="setHistoryFilter('NORMAL ACTIVITY')" class="hist-filter px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-700">NORMAL ACTIVITY</button>
+              <button onclick="setHistoryFilter('ABNORMAL MOVEMENT')" class="hist-filter px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-700">ABNORMAL MOVEMENT</button>
+              <button onclick="setHistoryFilter('FALL DETECTED')" class="hist-filter px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-700">FALL DETECTED</button>
+            </div>
+            <div class="flex gap-2">
+              <button id="exportCsvBtn" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold">Export CSV</button>
+              <button id="clearHistBtn" class="px-3.5 py-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 text-xs font-bold">Clear All</button>
+            </div>
+          </div>
+          <div class="bg-white text-slate-900 rounded-2xl shadow-lg p-5 border border-slate-200 overflow-x-auto">
+            <table class="w-full text-left text-xs"><thead><tr class="border-b border-slate-200 uppercase text-slate-500"><th class="py-2 px-3">Event ID</th><th class="py-2 px-3">Date & Time</th><th class="py-2 px-3">Magnitude</th><th class="py-2 px-3">Classification</th><th class="py-2 px-3">Alert Status</th><th class="py-2 px-3">Caregiver Status</th><th class="py-2 px-3 text-right">Actions</th></tr></thead><tbody id="historyTableBody" class="divide-y divide-slate-100"></tbody></table>
+          </div>
+          <div id="eventInspector" class="hidden bg-white text-slate-900 rounded-2xl shadow-lg p-5 border-2 border-teal-400 space-y-3"></div>
+        </section>
+
+        <!-- 8. ANALYTICS & REPORTS -->
+        <section id="page-analytics" class="page-section hidden space-y-6">
+          <div id="analyticsKpis" class="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-3"></div>
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="bg-white text-slate-900 rounded-2xl shadow-lg p-5 border border-slate-200"><h3 class="text-base font-extrabold mb-3">Activity Distribution</h3><div class="relative h-64"><canvas id="pieChart"></canvas></div></div>
+            <div class="bg-white text-slate-900 rounded-2xl shadow-lg p-5 border border-slate-200"><h3 class="text-base font-extrabold mb-3">Measured Inference Latency (ms)</h3><div class="relative h-64"><canvas id="latencyChart"></canvas></div></div>
+          </div>
+        </section>
+
+        <!-- 9. EDGE ARCHITECTURE -->
+        <section id="page-architecture" class="page-section hidden space-y-6">
+          <div class="bg-white text-slate-900 rounded-2xl shadow-lg p-5 border border-slate-200 flex flex-wrap items-center justify-between gap-4">
+            <div><h3 id="netStatusTitle" class="text-base font-extrabold">Internet Connectivity: ONLINE (Cloud Sync Optional)</h3><p class="text-xs text-slate-500">Toggle offline mode and test fall detection—local inference continues uninterrupted.</p></div>
+            <div class="flex gap-2">
+              <button id="toggleInternetBtn" class="px-4 py-2 rounded-xl bg-red-100 hover:bg-red-200 text-red-800 text-xs font-bold">Simulate Internet Disconnection</button>
+              <button onclick="runScenarioSequence('FALL DETECTED')" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold">Test Offline Fall Inference</button>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div id="archStepsList" class="lg:col-span-2 bg-white text-slate-900 rounded-2xl shadow-lg p-5 border border-slate-200 space-y-2.5"></div>
+            <div id="archDetailBox" class="bg-white text-slate-900 rounded-2xl shadow-lg p-5 border border-slate-200 space-y-4"></div>
+          </div>
+        </section>
+
+        <!-- 10. LIVE DEMO MODE -->
+        <section id="page-demo" class="page-section hidden space-y-6">
+          <div class="bg-white text-slate-900 rounded-2xl shadow-lg p-5 border border-slate-200 flex flex-wrap items-center justify-between gap-4">
+            <div><h3 class="text-lg font-black">AI Edge Computing Practical Examination — Live Demo</h3><p class="text-xs text-slate-500">Click any scenario card to stream readings, compute 9 features, execute Decision Tree inference, and measure real latency.</p></div>
+            <button onclick="resetDemo()" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold">Reset Demonstration</button>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+            <div class="bg-white text-slate-900 rounded-2xl shadow-lg p-5 border border-slate-200"><h4 class="text-lg font-black">NORMAL</h4><p class="text-xs text-slate-500 mt-1">Walking / Sitting / Standing</p><button onclick="runScenarioSequence('NORMAL ACTIVITY', true)" class="mt-4 w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm">Run NORMAL Scenario</button></div>
+            <div class="bg-white text-slate-900 rounded-2xl shadow-lg p-5 border border-slate-200"><h4 class="text-lg font-black">ABNORMAL</h4><p class="text-xs text-slate-500 mt-1">Sudden movement / Instability</p><button onclick="runScenarioSequence('ABNORMAL MOVEMENT', true)" class="mt-4 w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-sm">Run ABNORMAL Scenario</button></div>
+            <div class="bg-white text-slate-900 rounded-2xl shadow-lg p-5 border border-slate-200"><h4 class="text-lg font-black">CRITICAL</h4><p class="text-xs text-slate-500 mt-1">Simulated elderly fall</p><button onclick="runScenarioSequence('FALL DETECTED', true)" class="mt-4 w-full py-3 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-sm">Run CRITICAL Scenario</button></div>
+          </div>
+          <div id="demoResultBox" class="hidden bg-white text-slate-900 rounded-2xl shadow-lg p-5 border-2 border-purple-300 grid grid-cols-2 sm:grid-cols-5 gap-4 text-sm"></div>
+          <div class="bg-white text-slate-900 rounded-2xl shadow-lg p-5 border border-slate-200"><h4 class="text-sm font-extrabold mb-3">Live Demonstration Waveform</h4><div class="relative h-56"><canvas id="demoChart"></canvas></div></div>
+        </section>
+
+        <!-- 11. ABOUT PROJECT -->
+        <section id="page-about" class="page-section hidden bg-white text-slate-900 rounded-2xl shadow-lg p-6 border border-slate-200 space-y-6">
+          <div class="border-b border-slate-200 pb-4">
+            <span class="text-xs font-extrabold uppercase tracking-wider text-teal-700">Project Documentation</span>
+            <h3 class="text-2xl font-black mt-1">Elderly Fall Detection and Assistance</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-4 text-xs">
+              <div class="bg-slate-50 p-3 rounded-xl border border-slate-200"><strong class="block text-slate-500">Domain</strong> Elderly Assistance & Edge Healthcare IoT</div>
+              <div class="bg-slate-50 p-3 rounded-xl border border-slate-200"><strong class="block text-slate-500">Sensor & Edge Device</strong> 3-Axis Accelerometer • ESP32 / Raspberry Pi (Planned)</div>
+              <div class="bg-slate-50 p-3 rounded-xl border border-slate-200"><strong class="block text-slate-500">Analytics & Output</strong> Feature Extraction + Decision Tree • Simulated Alert & tel: Workflow</div>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-6 text-sm text-slate-700 leading-relaxed">
+            <div><h4 class="font-extrabold text-slate-900 mb-1">Problem Statement</h4><p>Falls are a leading cause of injury among elderly individuals living independently. Delayed assistance increases medical complications, while cloud-dependent monitoring fails during network outages.</p></div>
+            <div><h4 class="font-extrabold text-slate-900 mb-1">Objectives</h4><p>Build an offline-capable edge analytics pipeline that processes 3-axis accelerometer streams locally, extracts 9 kinematic features, classifies activity via a transparent Decision Tree, and initiates a safe caregiver alert workflow.</p></div>
+            <div><h4 class="font-extrabold text-slate-900 mb-1">Methodology & Architecture</h4><p>Tri-axial readings (50 Hz) pass through zero-g calibration and 25-sample sliding windows. Nine statistical features feed a CART Decision Tree trained on a synthetic dataset with zero train/test leakage.</p></div>
+            <div><h4 class="font-extrabold text-slate-900 mb-1">Advantages, Limitations & Future Scope</h4><p><strong>Advantages:</strong> Sub-millisecond local inference, explainable split rules, offline resilience. <strong>Limitations:</strong> Uses synthetic accelerometer sequences rather than clinical human trials. <strong>Future:</strong> Live BLE/MQTT ingestion from ESP32 + MPU6050 wearables.</p></div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+<script>
+const CLASSES = ['NORMAL ACTIVITY', 'ABNORMAL MOVEMENT', 'FALL DETECTED'];
+const FEATURE_META = [
+  { key: 'meanAccel', label: 'Mean Acceleration', shortLabel: 'Mean Accel', formula: '(1/N) Σ Mᵢ', unit: 'g', normalRange: '0.92 – 1.15 g', description: 'Average resultant acceleration magnitude across the sliding window.' },
+  { key: 'maxMag', label: 'Max Magnitude', shortLabel: 'Max Mag', formula: 'max(Mᵢ)', unit: 'g', normalRange: '1.05 – 1.45 g', description: 'Highest resultant acceleration magnitude; captures fall impact spikes.' },
+  { key: 'minMag', label: 'Min Magnitude', shortLabel: 'Min Mag', formula: 'min(Mᵢ)', unit: 'g', normalRange: '0.75 – 0.98 g', description: 'Lowest resultant magnitude; drops toward 0.3–0.6 g during free-fall.' },
+  { key: 'stdDev', label: 'Standard Deviation', shortLabel: 'Std Dev', formula: '√[(1/N) Σ (Mᵢ - μ)²]', unit: 'g', normalRange: '0.02 – 0.22 g', description: 'Dispersion of acceleration around the window mean.' },
+  { key: 'variance', label: 'Signal Variance', shortLabel: 'Variance', formula: '(1/N) Σ (Mᵢ - μ)²', unit: 'g²', normalRange: '0.001 – 0.05 g²', description: 'Squared spread of magnitude; separates steady posture from erratic motion.' },
+  { key: 'sma', label: 'Signal Magnitude Area', shortLabel: 'SMA', formula: '(1/N) Σ (|Xᵢ| + |Yᵢ| + |Zᵢ|)', unit: 'g', normalRange: '1.05 – 1.45 g', description: 'Normalized sum of absolute tri-axial energy expenditure.' },
+  { key: 'peakAccel', label: 'Peak Acceleration', shortLabel: 'Peak Accel', formula: 'max(|Xᵢ|, |Yᵢ|, |Zᵢ|, Mᵢ)', unit: 'g', normalRange: '1.05 – 1.50 g', description: 'Maximum instantaneous axis or resultant peak in the window.' },
+  { key: 'jerk', label: 'Mean Jerk (dM/dt)', shortLabel: 'Jerk', formula: '(1/(N-1)) Σ |Mᵢ - Mᵢ₋₁| / Δt', unit: 'g/s', normalRange: '0.5 – 6.0 g/s', description: 'Rate of change of acceleration; spikes sharply on sudden impacts.' },
+  { key: 'windowDelta', label: 'Consecutive Window Δ', shortLabel: 'Window Δ', formula: '|μ_curr - μ_prev|', unit: 'g', normalRange: '0.00 – 0.15 g', description: 'Shift in mean acceleration between consecutive sliding windows.' }
+];
+const FEATURE_KEYS = FEATURE_META.map(f => f.key);
+
+const ARCH_STEPS = [
+  { title: '3-AXIS ACCELEROMETER', subtitle: 'MEMS Sensor (MPU6050 / ADXL345)', badge: 'Input Layer', details: 'Continuously measures tri-axial linear acceleration (X, Y, Z in g) at 50 Hz. Captures static gravity orientation and dynamic impact spikes.', latency: '20 ms / sample', local: true },
+  { title: 'EDGE DEVICE – ESP32 / RASPBERRY PI', subtitle: 'Local Microcontroller / SBC', badge: 'Hardware Node', details: 'Reads I2C/SPI sensor frames directly on the wearable or bedside node. Zero dependency on cloud servers.', latency: '< 1 ms bus read', local: true },
+  { title: 'DATA PREPROCESSING', subtitle: 'Calibration & Sliding Window Buffer', badge: 'Signal Conditioning', details: 'Applies zero-g calibration offsets, computes Euclidean magnitude √(X²+Y²+Z²), and maintains a 25-sample sliding window.', latency: '0.02 ms', local: true },
+  { title: 'FEATURE EXTRACTION', subtitle: '9 Statistical & Kinematic Features', badge: 'DSP Engine', details: 'Extracts Mean, Max, Min, Std Dev, Variance, SMA, Peak, Jerk, and Consecutive Window Delta.', latency: '0.05 ms', local: true },
+  { title: 'DECISION TREE CLASSIFIER', subtitle: 'Trained CART Model (Gini Split)', badge: 'Edge AI Inference', details: 'Traverses lightweight if/else threshold nodes in O(depth) time—ideal for low-power microcontrollers.', latency: '< 0.2 ms', local: true },
+  { title: 'FALL DETECTION DECISION', subtitle: 'Normal / Abnormal / Critical Fall', badge: 'Decision Gate', details: 'Distinguishes everyday gait from instability warnings and true fall impact + post-fall inactivity.', latency: 'Instantaneous', local: true },
+  { title: 'EMERGENCY ALERT', subtitle: '15s Safety Countdown & Audio Alarm', badge: 'Local Safety UI', details: 'Triggers immediate visual/audio alarm with a cancellable 15-second countdown.', latency: '0 ms local trigger', local: true },
+  { title: 'CAREGIVER / EMERGENCY CONTACT', subtitle: 'Simulated Notification & tel: Dialer', badge: 'Escalation Workflow', details: 'Displays caregiver contact details and an explicit user-triggered tel: call link.', latency: 'User-initiated', local: false }
+];
+
+const state = {
+  activePage: 'dashboard',
+  isStreaming: true,
+  samplingRateHz: 50,
+  calibration: { x: 0, y: 0, z: 0 },
+  samples: [],
+  sampleId: 1,
+  tick: 0,
+  prevWindowMean: 1.0,
+  monitoringSeconds: 0,
+  treeDepth: 4,
+  pipelineStage: 0,
+  soundMuted: false,
+  configuredCountdown: 15,
+  emergencyActive: false,
+  emergencyCountdown: 15,
+  emergencyEscalated: false,
+  activeEmergencyEventId: null,
+  internetConnected: true,
+  selectedArchStep: 0,
+  historyFilter: 'ALL',
+  latencyHistory: [],
+  activityCounts: { 'NORMAL ACTIVITY': 0, 'ABNORMAL MOVEMENT': 0, 'FALL DETECTED': 0 },
+  patient: {
+    name: 'Ramesh Sharma', age: 74, patientId: 'EG-2026-4819', room: 'Bedroom 2A (Home Edge Node)',
+    emergencyContactName: 'Priya Sharma (Daughter)', emergencyContactPhone: '+91-98450-12345'
+  },
+  eventHistory: [],
+  currentFeatures: { meanAccel: 1, maxMag: 1.08, minMag: 0.93, stdDev: 0.04, variance: 0.0016, sma: 1.12, peakAccel: 1.08, jerk: 1.4, windowDelta: 0.01 },
+  currentPrediction: { predictedClass: 'NORMAL ACTIVITY', confidence: 100, pathNodeIds: [], pathSteps: [], latencyMs: 0.05 }
+};
+
+try {
+  const sp = localStorage.getItem('elderguard_patient_v1');
+  if (sp) state.patient = JSON.parse(sp);
+  const sh = localStorage.getItem('elderguard_history_v1');
+  if (sh) state.eventHistory = JSON.parse(sh);
+} catch (e) {}
+
+function createRng(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s += 0x6d2b79f5;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function generateWindowSamples(cls, rng, windowSize = 25, dt = 0.02) {
+  const out = [], phase = rng() * Math.PI * 2;
+  for (let i = 0; i < windowSize; i++) {
+    const t = i * dt;
+    let x = 0, y = 0, z = 1.0;
+    if (cls === 'NORMAL ACTIVITY') {
+      const gf = 1.6 + rng() * 0.4, amp = 0.06 + rng() * 0.14;
+      x = Math.sin(2 * Math.PI * gf * t + phase) * amp + (rng() - 0.5) * 0.04;
+      y = Math.cos(2 * Math.PI * gf * t + phase) * (amp * 0.7) + (rng() - 0.5) * 0.04;
+      z = 1.0 + Math.sin(4 * Math.PI * gf * t) * (amp * 0.5) + (rng() - 0.5) * 0.04;
+    } else if (cls === 'ABNORMAL MOVEMENT') {
+      const f = 3.5 + rng() * 2.0, sp = (i >= 8 && i <= 15) ? (rng() > 0.4 ? 0.85 : -0.55) : 0;
+      x = Math.sin(2 * Math.PI * f * t + phase) * 0.55 + sp * 0.6 + (rng() - 0.5) * 0.25;
+      y = Math.cos(2 * Math.PI * f * t) * 0.5 + sp * 0.5 + (rng() - 0.5) * 0.25;
+      z = 1.0 + Math.sin(2 * Math.PI * f * t) * 0.45 + sp * 0.4 + (rng() - 0.5) * 0.22;
+    } else {
+      if (i < 5) { x = (rng() - 0.5) * 0.12; y = (rng() - 0.5) * 0.12; z = 0.98 + (rng() - 0.5) * 0.08; }
+      else if (i <= 8) { x = (rng() - 0.5) * 0.15; y = (rng() - 0.5) * 0.15; z = 0.35 + rng() * 0.2; }
+      else if (i <= 12) {
+        const imp = (i === 10 || i === 11) ? 2.6 + rng() * 1.1 : 1.7 + rng() * 0.6;
+        x = imp * (0.55 + rng() * 0.2) * (rng() > 0.5 ? 1 : -1);
+        y = imp * (0.45 + rng() * 0.2) * (rng() > 0.5 ? 1 : -1);
+        z = imp * (0.65 + rng() * 0.2);
+      } else { x = 0.92 + (rng() - 0.5) * 0.03; y = 0.22 + (rng() - 0.5) * 0.03; z = 0.18 + (rng() - 0.5) * 0.03; }
+    }
+    const mag = Math.sqrt(x * x + y * y + z * z);
+    out.push({ x: +x.toFixed(3), y: +y.toFixed(3), z: +z.toFixed(3), magnitude: +mag.toFixed(3) });
+  }
+  return out;
+}
+
+function extractFeaturesFromWindow(win, prevMean = 1.0, rate = 50) {
+  const n = win.length, dt = 1 / Math.max(1, rate);
+  let sumM = 0, maxM = -Infinity, minM = Infinity, sumAbs = 0, peak = 0;
+  for (const s of win) {
+    sumM += s.magnitude;
+    if (s.magnitude > maxM) maxM = s.magnitude;
+    if (s.magnitude < minM) minM = s.magnitude;
+    sumAbs += Math.abs(s.x) + Math.abs(s.y) + Math.abs(s.z);
+    peak = Math.max(peak, Math.abs(s.x), Math.abs(s.y), Math.abs(s.z), s.magnitude);
+  }
+  const mean = sumM / n;
+  let sq = 0, jk = 0;
+  for (let i = 0; i < n; i++) {
+    sq += (win[i].magnitude - mean) ** 2;
+    if (i > 0) jk += Math.abs(win[i].magnitude - win[i - 1].magnitude) / dt;
+  }
+  const v = sq / n;
+  return {
+    meanAccel: +mean.toFixed(4), maxMag: +maxM.toFixed(4), minMag: +minM.toFixed(4),
+    stdDev: +Math.sqrt(v).toFixed(4), variance: +v.toFixed(4), sma: +(sumAbs / n).toFixed(4),
+    peakAccel: +peak.toFixed(4), jerk: +(n > 1 ? jk / (n - 1) : 0).toFixed(2), windowDelta: +Math.abs(mean - prevMean).toFixed(4)
+  };
+}
+
+function buildDatasets() {
+  const tr = createRng(20260401), te = createRng(99887766);
+  const gen = (rng, per) => {
+    const rows = [];
+    for (const cls of CLASSES) {
+      let pm = 1.0;
+      for (let i = 0; i < per; i++) {
+        const w = generateWindowSamples(cls, rng, 25, 0.02);
+        const f = extractFeaturesFromWindow(w, cls === 'FALL DETECTED' ? 1.0 : pm, 50);
+        pm = f.meanAccel;
+        rows.push({ features: f, label: cls });
+      }
+    }
+    return rows;
+  };
+  return { train: gen(tr, 60), test: gen(te, 30) };
+}
+
+function getCounts(rows) {
+  const c = { 'NORMAL ACTIVITY': 0, 'ABNORMAL MOVEMENT': 0, 'FALL DETECTED': 0 };
+  for (const r of rows) c[r.label]++;
+  return c;
+}
+function gini(counts, tot) {
+  if (!tot) return 0;
+  let s = 0;
+  for (const k of CLASSES) s += (counts[k] / tot) ** 2;
+  return 1 - s;
+}
+
+function trainTree(rows, maxDepth = 4) {
+  const imp = {}; FEATURE_KEYS.forEach(k => imp[k] = 0);
+  let nid = 0;
+  function build(sub, d) {
+    const id = `n_${++nid}`, counts = getCounts(sub), tot = sub.length, g = gini(counts, tot);
+    let bestC = CLASSES[0], bestN = -1;
+    for (const k of CLASSES) if (counts[k] > bestN) { bestN = counts[k]; bestC = k; }
+    const purity = tot ? bestN / tot : 0;
+    if (d >= maxDepth || tot < 4 || g === 0) return { id, isLeaf: true, predictedClass: bestC, samples: tot, purity };
+    let bg = 0, bf = -1, bt = 0, bl = [], br = [];
+    for (let fi = 0; fi < FEATURE_KEYS.length; fi++) {
+      const k = FEATURE_KEYS[fi], vals = [...new Set(sub.map(r => r.features[k]))].sort((a, b) => a - b);
+      for (let vi = 0; vi < vals.length - 1; vi++) {
+        const th = (vals[vi] + vals[vi + 1]) / 2, l = [], r = [];
+        for (const row of sub) (row.features[k] <= th ? l : r).push(row);
+        if (!l.length || !r.length) continue;
+        const gain = g - (l.length / tot) * gini(getCounts(l), l.length) - (r.length / tot) * gini(getCounts(r), r.length);
+        if (gain > bg) { bg = gain; bf = fi; bt = +th.toFixed(4); bl = l; br = r; }
+      }
+    }
+    if (bf === -1 || bg <= 1e-6) return { id, isLeaf: true, predictedClass: bestC, samples: tot, purity };
+    const fk = FEATURE_KEYS[bf];
+    imp[fk] += bg * tot;
+    return { id, isLeaf: false, featureName: fk, threshold: bt, left: build(bl, d + 1), right: build(br, d + 1), samples: tot, purity };
+  }
+  const root = build(rows, 0), totI = Object.values(imp).reduce((a, b) => a + b, 0) || 1;
+  FEATURE_KEYS.forEach(k => imp[k] = +((imp[k] / totI) * 100).toFixed(1));
+  return { root, importances: imp };
+}
+
+function predictTree(root, feats) {
+  const t0 = performance.now();
+  let cur = root, pathIds = [], pathSteps = [];
+  while (cur) {
+    pathIds.push(cur.id);
+    if (cur.isLeaf) {
+      return { predictedClass: cur.predictedClass, confidence: +(cur.purity * 100).toFixed(1), pathNodeIds: pathIds, pathSteps, latencyMs: +Math.max(0.01, performance.now() - t0).toFixed(3) };
+    }
+    const v = feats[cur.featureName], meta = FEATURE_META.find(m => m.key === cur.featureName);
+    if (v <= cur.threshold) { pathSteps.push(`${meta.shortLabel} (${v}) ≤ ${cur.threshold} → L`); cur = cur.left; }
+    else { pathSteps.push(`${meta.shortLabel} (${v}) > ${cur.threshold} → R`); cur = cur.right; }
+  }
+  return { predictedClass: 'NORMAL ACTIVITY', confidence: 0, pathNodeIds: pathIds, pathSteps, latencyMs: 0.01 };
+}
+
+const DATASETS = buildDatasets();
+let MODEL = trainTree(DATASETS.train, state.treeDepth);
+
+function badgeHTML(cls) {
+  if (cls === 'FALL DETECTED') return '<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-red-100 text-red-700 border border-red-300 animate-pulse"><span class="w-2 h-2 rounded-full bg-red-600"></span>FALL DETECTED</span>';
+  if (cls === 'ABNORMAL MOVEMENT') return '<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-300"><span class="w-2 h-2 rounded-full bg-amber-500"></span>ABNORMAL MOVEMENT</span>';
+  return '<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300"><span class="w-2 h-2 rounded-full bg-emerald-500"></span>NORMAL ACTIVITY</span>';
+}
+
+function showToast(msg) {
+  const b = document.getElementById('toastBox');
+  document.getElementById('toastText').textContent = msg;
+  b.classList.remove('hidden');
+  setTimeout(() => b.classList.add('hidden'), 3000);
+}
+
+let audioCtx = null;
+function playAlarmBeep() {
+  if (state.soundMuted) return;
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    if (!audioCtx) audioCtx = new AC();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(880, audioCtx.currentTime);
+    o.frequency.setValueAtTime(660, audioCtx.currentTime + 0.14);
+    g.gain.setValueAtTime(0.14, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.3);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime + 0.31);
+  } catch (e) {}
+}
+
+// Charts
+const mkLine = (id, datasets, min = -3.5, max = 4.5) => new Chart(document.getElementById(id), {
+  type: 'line',
+  data: { labels: [], datasets },
+  options: { responsive: true, maintainAspectRatio: false, animation: false, scales: { y: { min, max } }, plugins: { legend: { display: datasets.length > 1 } } }
+});
+
+let charts = {};
+function initCharts() {
+  charts.dash = mkLine('dashChart', [
+    { label: 'X (g)', data: [], borderColor: '#0891b2', borderWidth: 1.8, pointRadius: 0 },
+    { label: 'Y (g)', data: [], borderColor: '#10b981', borderWidth: 1.8, pointRadius: 0 },
+    { label: 'Z (g)', data: [], borderColor: '#6366f1', borderWidth: 1.8, pointRadius: 0 },
+    { label: 'Magnitude (g)', data: [], borderColor: '#ef4444', borderWidth: 2.5, pointRadius: 0 }
+  ]);
+  charts.combined = mkLine('combinedChart', [
+    { label: 'X (g)', data: [], borderColor: '#0891b2', borderWidth: 1.8, pointRadius: 0 },
+    { label: 'Y (g)', data: [], borderColor: '#10b981', borderWidth: 1.8, pointRadius: 0 },
+    { label: 'Z (g)', data: [], borderColor: '#6366f1', borderWidth: 1.8, pointRadius: 0 },
+    { label: 'Magnitude (g)', data: [], borderColor: '#ef4444', borderWidth: 2.5, pointRadius: 0 }
+  ]);
+  charts.x = mkLine('chartX', [{ label: 'X', data: [], borderColor: '#0891b2', fill: true, backgroundColor: 'rgba(8,145,178,0.12)', pointRadius: 0 }], -3.5, 3.5);
+  charts.y = mkLine('chartY', [{ label: 'Y', data: [], borderColor: '#10b981', fill: true, backgroundColor: 'rgba(16,185,129,0.12)', pointRadius: 0 }], -3.5, 3.5);
+  charts.z = mkLine('chartZ', [{ label: 'Z', data: [], borderColor: '#6366f1', fill: true, backgroundColor: 'rgba(99,102,241,0.12)', pointRadius: 0 }], -3.5, 3.5);
+  charts.det = mkLine('detChart', [{ label: 'Magnitude (g)', data: [], borderColor: '#ef4444', fill: true, backgroundColor: 'rgba(239,68,68,0.15)', pointRadius: 0 }], 0, 4.5);
+  charts.demo = mkLine('demoChart', [{ label: 'Magnitude (g)', data: [], borderColor: '#ef4444', borderWidth: 2.5, pointRadius: 0 }], -0.5, 4.5);
+  charts.lat = mkLine('latencyChart', [{ label: 'Latency (ms)', data: [], borderColor: '#7c3aed', fill: true, backgroundColor: 'rgba(124,58,237,0.15)', pointRadius: 0 }], 0, 2);
+  charts.featImp = new Chart(document.getElementById('featImpChart'), {
+    type: 'bar',
+    data: { labels: [], datasets: [{ label: 'Importance %', data: [], backgroundColor: '#7c3aed', borderRadius: 6 }] },
+    options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+  });
+  charts.pie = new Chart(document.getElementById('pieChart'), {
+    type: 'pie',
+    data: { labels: ['Normal', 'Abnormal', 'Fall'], datasets: [{ data: [1, 0, 0], backgroundColor: ['#10b981', '#f59e0b', '#ef4444'] }] },
+    options: { responsive: true, maintainAspectRatio: false }
+  });
+}
+
+function updateCharts() {
+  const sl = state.samples.slice(-40);
+  const labels = sl.map(s => s.timeLabel);
+  const xs = sl.map(s => s.x), ys = sl.map(s => s.y), zs = sl.map(s => s.z), ms = sl.map(s => s.magnitude);
+  [charts.dash, charts.combined].forEach(c => {
+    if (!c) return;
+    c.data.labels = labels; c.data.datasets[0].data = xs; c.data.datasets[1].data = ys; c.data.datasets[2].data = zs; c.data.datasets[3].data = ms;
+    c.update();
+  });
+  if (charts.x) { charts.x.data.labels = labels; charts.x.data.datasets[0].data = xs; charts.x.update(); }
+  if (charts.y) { charts.y.data.labels = labels; charts.y.data.datasets[0].data = ys; charts.y.update(); }
+  if (charts.z) { charts.z.data.labels = labels; charts.z.data.datasets[0].data = zs; charts.z.update(); }
+  if (charts.det) { charts.det.data.labels = labels; charts.det.data.datasets[0].data = ms; charts.det.update(); }
+  if (charts.demo) { charts.demo.data.labels = labels; charts.demo.data.datasets[0].data = ms; charts.demo.update(); }
+  if (charts.lat) { charts.lat.data.labels = state.latencyHistory.map((_, i) => i + 1); charts.lat.data.datasets[0].data = state.latencyHistory; charts.lat.update(); }
+  if (charts.pie) {
+    charts.pie.data.datasets[0].data = [Math.max(1, state.activityCounts['NORMAL ACTIVITY']), state.activityCounts['ABNORMAL MOVEMENT'], state.activityCounts['FALL DETECTED']];
+    charts.pie.update();
+  }
+}
+
+function renderTreeEvaluation() {
+  const matrix = [[0,0,0],[0,0,0],[0,0,0]];
+  let correct = 0;
+  for (const r of DATASETS.test) {
+    const p = predictTree(MODEL.root, r.features).predictedClass;
+    const ai = CLASSES.indexOf(r.label), pi = CLASSES.indexOf(p);
+    matrix[ai][pi]++; if (ai === pi) correct++;
+  }
+  let fp = matrix[0][2] + matrix[1][2], mf = matrix[2][0] + matrix[2][1];
+  let sumP = 0, sumR = 0, sumF1 = 0;
+  for (let c = 0; c < 3; c++) {
+    const tp = matrix[c][c], cs = matrix[0][c] + matrix[1][c] + matrix[2][c], rs = matrix[c][0] + matrix[c][1] + matrix[c][2];
+    const p = cs ? tp / cs : 0, r = rs ? tp / rs : 0, f = (p + r) ? (2 * p * r) / (p + r) : 0;
+    sumP += p; sumR += r; sumF1 += f;
+  }
+  const acc = ((correct / DATASETS.test.length) * 100).toFixed(1);
+  const mp = ((sumP / 3) * 100).toFixed(1), mr = ((sumR / 3) * 100).toFixed(1), mf1 = ((sumF1 / 3) * 100).toFixed(1);
+  document.getElementById('modAcc').textContent = `${acc}%`;
+  document.getElementById('modPrec').textContent = `${mp}%`;
+  document.getElementById('modRec').textContent = `${mr}%`;
+
+  document.getElementById('confusionMatrixBox').innerHTML = `<table class="w-full text-center text-xs"><thead><tr><th class="p-2 text-left text-slate-500">Actual \\ Pred</th><th class="p-2 bg-emerald-50 text-emerald-800">Normal</th><th class="p-2 bg-amber-50 text-amber-800">Abnormal</th><th class="p-2 bg-red-50 text-red-800">Fall</th></tr></thead><tbody>${CLASSES.map((c, ri) => `<tr class="border-t border-slate-200"><td class="p-2 text-left font-bold">${c}</td>${matrix[ri].map((v, ci) => `<td class="p-3 font-mono text-sm font-extrabold ${ri === ci ? 'bg-teal-50 text-teal-800' : v > 0 ? 'bg-red-50 text-red-700' : 'text-slate-400'}">${v}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+
+  const imps = FEATURE_META.map(m => ({ label: m.shortLabel, val: MODEL.importances[m.key] || 0 })).sort((a, b) => b.val - a.val);
+  charts.featImp.data.labels = imps.map(i => i.label);
+  charts.featImp.data.datasets[0].data = imps.map(i => i.val);
+  charts.featImp.update();
+
+  return { acc, mf1, fp, mf };
+}
+
+function renderTreeSVG() {
+  const placed = [], W = 880, LH = 96;
+  function trav(n, d, minX, maxX, px, py, bl) {
+    const x = (minX + maxX) / 2, y = 42 + d * LH;
+    placed.push({ n, x, y, px, py, bl });
+    if (!n.isLeaf && n.left && n.right) { trav(n.left, d + 1, minX, x, x, y, '≤'); trav(n.right, d + 1, x, maxX, x, y, '>'); }
+  }
+  trav(MODEL.root, 0, 24, W - 24);
+  const maxY = Math.max(...placed.map(p => p.y)) + 64, active = state.currentPrediction.pathNodeIds;
+  const edges = placed.filter(p => p.px !== undefined).map(p => {
+    const act = active.includes(p.n.id), mx = (p.px + p.x) / 2, my = (p.py + p.y) / 2;
+    return `<line x1="${p.px}" y1="${p.py + 22}" x2="${p.x}" y2="${p.y - 22}" stroke="${act ? '#22d3ee' : '#334155'}" stroke-width="${act ? 3 : 1.5}" stroke-dasharray="${act ? '8 4' : '4 3'}" class="${act ? 'eg-dash-flow' : ''}" /><rect x="${mx - 11}" y="${my - 9}" width="22" height="18" rx="4" fill="${act ? '#0891b2' : '#1e293b'}" /><text x="${mx}" y="${my + 4}" text-anchor="middle" fill="${act ? '#fff' : '#94a3b8'}" font-size="11" font-weight="bold">${p.bl}</text>`;
+  }).join('');
+  const nodes = placed.map(({ n, x, y }) => {
+    const act = active.includes(n.id), meta = n.featureName ? FEATURE_META.find(m => m.key === n.featureName) : null;
+    let fill = '#0f172a', stroke = '#475569';
+    if (n.isLeaf) {
+      if (n.predictedClass === 'FALL DETECTED') { fill = act ? '#7f1d1d' : '#450a0a'; stroke = act ? '#ef4444' : '#991b1b'; }
+      else if (n.predictedClass === 'ABNORMAL MOVEMENT') { fill = act ? '#78350f' : '#451a03'; stroke = act ? '#f59e0b' : '#92400e'; }
+      else { fill = act ? '#064e3b' : '#022c22'; stroke = act ? '#10b981' : '#065f46'; }
+    } else if (act) { fill = '#1e1b4b'; stroke = '#22d3ee'; }
+    const txt = n.isLeaf
+      ? `<text x="${x}" y="${y - 4}" text-anchor="middle" fill="#f8fafc" font-size="10" font-weight="bold">${n.predictedClass === 'FALL DETECTED' ? 'FALL DETECTED' : n.predictedClass === 'ABNORMAL MOVEMENT' ? 'ABNORMAL' : 'NORMAL'}</text><text x="${x}" y="${y + 12}" text-anchor="middle" fill="#cbd5e1" font-size="9.5">n=${n.samples} (${(n.purity * 100).toFixed(0)}%)</text>`
+      : `<text x="${x}" y="${y - 4}" text-anchor="middle" fill="#e2e8f0" font-size="10.5" font-weight="bold">${meta.shortLabel}</text><text x="${x}" y="${y + 12}" text-anchor="middle" fill="#38bdf8" font-size="10">≤ ${n.threshold} (n=${n.samples})</text>`;
+    return `<rect x="${x - 66}" y="${y - 22}" width="132" height="44" rx="8" fill="${fill}" stroke="${stroke}" stroke-width="${act ? 2.5 : 1.5}" />${txt}`;
+  }).join('');
+  document.getElementById('treeSvgContainer').innerHTML = `<svg viewBox="0 0 ${W} ${maxY}" class="w-full min-w-[680px] h-auto select-none">${edges}${nodes}</svg>`;
+  document.getElementById('treePathBox').innerHTML = `<span class="font-extrabold uppercase text-slate-600 block mb-1.5">Current Inference Path (${state.currentPrediction.latencyMs} ms)</span><div class="flex flex-wrap gap-2">${state.currentPrediction.pathSteps.map(s => `<span class="px-2.5 py-1 rounded-lg bg-purple-100 text-purple-900 font-mono font-semibold">${s}</span>`).join('')}<span class="px-2.5 py-1 rounded-lg bg-slate-900 text-cyan-300 font-bold">⇒ ${state.currentPrediction.predictedClass} (${state.currentPrediction.confidence}%)</span></div>`;
+}
+
+function updateUI() {
+  const latest = state.samples[state.samples.length - 1] || { x: 0, y: 0, z: 1, magnitude: 1, timeLabel: '--:--:--', source: 'SIMULATED' };
+  const cls = state.currentPrediction.predictedClass;
+  const avgLat = state.latencyHistory.length ? (state.latencyHistory.reduce((a, b) => a + b, 0) / state.latencyHistory.length).toFixed(3) : state.currentPrediction.latencyMs;
+
+  document.getElementById('headerStatusBadge').innerHTML = badgeHTML(cls);
+  document.getElementById('kpiClass').innerHTML = badgeHTML(cls);
+  document.getElementById('modelPredBadge').innerHTML = badgeHTML(cls);
+  document.getElementById('detPredBadge').innerHTML = badgeHTML(cls);
+
+  document.getElementById('kpiX').textContent = `${latest.x.toFixed(2)} g`;
+  document.getElementById('kpiY').textContent = `${latest.y.toFixed(2)} g`;
+  document.getElementById('kpiZ').textContent = `${latest.z.toFixed(2)} g`;
+  document.getElementById('kpiMag').textContent = `${latest.magnitude.toFixed(2)} g`;
+  document.getElementById('kpiScore').textContent = `${state.currentPrediction.confidence}%`;
+  document.getElementById('kpiLat').textContent = `${state.currentPrediction.latencyMs} ms`;
+  document.getElementById('dashLastUpdate').textContent = latest.timeLabel;
+  document.getElementById('dashAvgLat').textContent = `${avgLat} ms`;
+  document.getElementById('dashEventCount').textContent = state.eventHistory.length;
+  document.getElementById('senMagText').textContent = `${latest.magnitude.toFixed(2)} g`;
+  document.getElementById('senXVal').textContent = `${latest.x.toFixed(3)} g`;
+  document.getElementById('senYVal').textContent = `${latest.y.toFixed(3)} g`;
+  document.getElementById('senZVal').textContent = `${latest.z.toFixed(3)} g`;
+
+  // Posture Twin & G-Force Gauge
+  const tilt = cls === 'FALL DETECTED' ? 86 : Math.max(-35, Math.min(35, Math.round(Math.atan2(latest.x, Math.max(0.2, Math.abs(latest.z))) * (180 / Math.PI))));
+  const rCol = cls === 'FALL DETECTED' ? '#ef4444' : cls === 'ABNORMAL MOVEMENT' ? '#f59e0b' : '#10b981';
+  document.getElementById('postureTiltText').textContent = `Tilt: ${tilt}°`;
+  document.getElementById('postureBodyGroup').style.transform = `rotate(${tilt}deg)`;
+  document.getElementById('postureHead').setAttribute('fill', rCol);
+  document.getElementById('postureFloorOuter').setAttribute('stroke', rCol);
+  document.getElementById('postureFloorPulse').setAttribute('stroke', rCol);
+  document.getElementById('postureAnimGroup').setAttribute('class', cls === 'FALL DETECTED' ? '' : cls === 'ABNORMAL MOVEMENT' ? 'eg-wobble' : 'eg-breathe');
+  document.getElementById('postureVecText').textContent = `Vector (${latest.x.toFixed(1)}, ${latest.y.toFixed(1)}, ${latest.z.toFixed(1)})`;
+  document.getElementById('postureMagText').textContent = `${latest.magnitude.toFixed(2)} g`;
+
+  const clamped = Math.max(0, Math.min(4.5, latest.magnitude));
+  document.getElementById('gaugeNeedle').style.transform = `rotate(${-90 + (clamped / 4.5) * 180}deg)`;
+  document.getElementById('gaugeNeedleLine').setAttribute('stroke', cls === 'FALL DETECTED' ? '#ef4444' : cls === 'ABNORMAL MOVEMENT' ? '#f59e0b' : '#22d3ee');
+  document.getElementById('gaugeValText').textContent = `${latest.magnitude.toFixed(2)} g`;
+
+  // Features Table & Pipeline
+  const stages = [
+    { t: '1. Raw Data', d: `3-Axis @ ${state.samplingRateHz}Hz` },
+    { t: '2. Filtering', d: 'Calibration & Mag' },
+    { t: '3. Sliding Window', d: '25-Sample Buffer' },
+    { t: '4. Feature Extraction', d: '9 Kinematic Metrics' },
+    { t: '5. Decision Tree', d: cls }
+  ];
+  document.getElementById('pipelineCards').innerHTML = stages.map((st, idx) => `<div class="p-3.5 rounded-xl border transition-all duration-300 ${state.pipelineStage === idx ? 'bg-gradient-to-br from-teal-50 to-cyan-50 border-teal-500 shadow-md scale-[1.02]' : 'bg-slate-50 border-slate-200'}"><div class="flex items-center justify-between mb-1"><span class="text-xs font-extrabold ${state.pipelineStage === idx ? 'text-teal-700' : 'text-slate-700'}">${st.t}</span><span class="w-2 h-2 rounded-full ${state.pipelineStage === idx ? 'bg-teal-500 animate-ping' : 'bg-slate-300'}"></span></div><p class="text-[11px] text-slate-500 truncate">${st.d}</p></div>`).join('');
+
+  document.getElementById('featuresTableBody').innerHTML = FEATURE_META.map((m, i) => `<tr><td class="py-2 px-3 font-mono text-xs text-slate-400">${i + 1}</td><td class="py-2 px-3 font-bold">${m.label}</td><td class="py-2 px-3 font-mono text-xs text-purple-700">${m.formula}</td><td class="py-2 px-3 font-mono font-extrabold text-teal-700">${state.currentFeatures[m.key]} ${m.unit}</td><td class="py-2 px-3 text-xs text-slate-600">${m.normalRange}</td><td class="py-2 px-3 text-xs text-slate-500">${m.description}</td></tr>`).join('');
+  document.getElementById('rawWindowBody').innerHTML = state.samples.slice(-8).map(s => `<tr><td class="py-1.5 px-3 text-slate-500">${s.timeLabel}</td><td class="py-1.5 px-3 text-cyan-700">${s.x.toFixed(3)}</td><td class="py-1.5 px-3 text-emerald-700">${s.y.toFixed(3)}</td><td class="py-1.5 px-3 text-indigo-700">${s.z.toFixed(3)}</td><td class="py-1.5 px-3 font-bold">${s.magnitude.toFixed(3)}</td></tr>`).join('');
+
+  if (state.activePage === 'model') renderTreeSVG();
+  renderAnalyticsKPIs(avgLat);
+  updateCharts();
+}
+
+function renderAnalyticsKPIs(avgLat) {
+  const ev = renderTreeEvaluation();
+  const m = Math.floor(state.monitoringSeconds / 60), s = state.monitoringSeconds % 60;
+  const dur = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  const items = [
+    ['Normal Windows', state.activityCounts['NORMAL ACTIVITY'], 'text-emerald-700'],
+    ['Abnormal Windows', state.activityCounts['ABNORMAL MOVEMENT'], 'text-amber-700'],
+    ['Fall Detections', state.activityCounts['FALL DETECTED'], 'text-red-700'],
+    ['Monitoring Time', dur, 'text-cyan-700'],
+    ['Test Accuracy', `${ev.acc}%`, 'text-purple-700'],
+    ['Macro F1-Score', `${ev.mf1}%`, 'text-purple-700'],
+    ['Avg Latency', `${avgLat} ms`, 'text-slate-900'],
+    ['False Pos / Missed', `${ev.fp} / ${ev.mf}`, 'text-slate-900']
+  ];
+  document.getElementById('analyticsKpis').innerHTML = items.map(([l, v, c]) => `<div class="bg-white text-slate-900 rounded-2xl p-3.5 border border-slate-200 shadow-sm"><span class="text-[11px] text-slate-500 block">${l}</span><span class="text-xl font-black mt-1 block ${c}">${v}</span></div>`).join('');
+}
+
+function appendEvent(sample, feats, pred, alertStatus, caregiverStatus) {
+  const id = `EVT-${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 900)}`;
+  state.eventHistory.unshift({
+    id, timestamp: new Date().toLocaleString(), sensorSnapshot: sample, features: feats,
+    classification: pred.predictedClass, confidence: pred.confidence, alertStatus, caregiverStatus, latencyMs: pred.latencyMs, source: sample.source
+  });
+  state.eventHistory = state.eventHistory.slice(0, 100);
+  try { localStorage.setItem('elderguard_history_v1', JSON.stringify(state.eventHistory)); } catch (e) {}
+  renderHistoryTable();
+  return id;
+}
+
+function renderHistoryTable() {
+  const list = state.historyFilter === 'ALL' ? state.eventHistory : state.eventHistory.filter(e => e.classification === state.historyFilter);
+  document.getElementById('historyTableBody').innerHTML = list.length ? list.map(e => `<tr class="hover:bg-slate-50"><td class="py-2.5 px-3 font-mono font-bold">${e.id}</td><td class="py-2.5 px-3">${e.timestamp}</td><td class="py-2.5 px-3 font-mono font-bold">${e.sensorSnapshot.magnitude} g</td><td class="py-2.5 px-3">${badgeHTML(e.classification)}</td><td class="py-2.5 px-3 font-semibold">${e.alertStatus}</td><td class="py-2.5 px-3">${e.caregiverStatus}</td><td class="py-2.5 px-3 text-right space-x-2"><button onclick="inspectEvent('${e.id}')" class="px-2.5 py-1 rounded bg-teal-50 text-teal-800 font-bold">Details</button><button onclick="deleteEvent('${e.id}')" class="px-2.5 py-1 rounded bg-red-50 text-red-700 font-bold">Delete</button></td></tr>`).join('') : '<tr><td colspan="7" class="text-center py-10 text-slate-500">No logged events yet. Trigger a scenario or Test Alert to record events.</td></tr>';
+}
+
+window.inspectEvent = id => {
+  const e = state.eventHistory.find(x => x.id === id); if (!e) return;
+  const box = document.getElementById('eventInspector');
+  box.classList.remove('hidden');
+  box.innerHTML = `<div class="flex justify-between"><h4 class="text-sm font-extrabold">Event Inspector: ${e.id}</h4><button onclick="document.getElementById('eventInspector').classList.add('hidden')" class="text-xs font-bold text-slate-500">Close</button></div><div class="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">${FEATURE_META.map(m => `<div class="bg-slate-50 p-2 rounded-lg border"><span class="text-slate-500 block">${m.shortLabel}</span><span class="font-mono font-bold">${e.features[m.key]} ${m.unit}</span></div>`).join('')}</div>`;
+};
+
+window.deleteEvent = id => {
+  state.eventHistory = state.eventHistory.filter(x => x.id !== id);
+  try { localStorage.setItem('elderguard_history_v1', JSON.stringify(state.eventHistory)); } catch (e) {}
+  renderHistoryTable();
+};
+
+window.setHistoryFilter = f => {
+  state.historyFilter = f;
+  document.querySelectorAll('.hist-filter').forEach(b => {
+    const active = b.textContent.trim() === f;
+    b.className = `hist-filter px-3 py-1.5 rounded-lg text-xs font-bold ${active ? 'bg-teal-600 text-white' : 'bg-slate-100 text-slate-700'}`;
+  });
+  renderHistoryTable();
+};
+
+let countdownTimer = null;
+function triggerEmergency(sample, feats, pred, isTest = false) {
+  state.emergencyActive = true;
+  state.emergencyEscalated = false;
+  state.emergencyCountdown = state.configuredCountdown;
+  document.getElementById('emPatient').textContent = `${state.patient.name} (${state.patient.patientId})`;
+  document.getElementById('emTime').textContent = new Date().toLocaleTimeString();
+  document.getElementById('emMag').textContent = `${feats.maxMag} g`;
+  document.getElementById('emConf').textContent = `${pred.confidence}%`;
+  document.getElementById('emCountdownNum').textContent = `${state.emergencyCountdown}s`;
+  document.getElementById('emCountdownBox').classList.remove('hidden');
+  document.getElementById('emEscalatedBox').classList.add('hidden');
+  document.getElementById('emCaregiverName').textContent = state.patient.emergencyContactName;
+  document.getElementById('emCaregiverPhone').textContent = state.patient.emergencyContactPhone;
+  document.getElementById('emCallLink').href = `tel:${state.patient.emergencyContactPhone.replace(/[^+\d]/g, '')}`;
+  document.getElementById('emergencyModal').classList.remove('hidden');
+  playAlarmBeep();
+  state.activeEmergencyEventId = appendEvent(sample, feats, pred, isTest ? 'Test Alert' : 'Countdown Active', 'Monitoring');
+
+  if (countdownTimer) clearInterval(countdownTimer);
+  countdownTimer = setInterval(() => {
+    state.emergencyCountdown--;
+    if (state.emergencyCountdown <= 0) {
+      clearInterval(countdownTimer);
+      state.emergencyEscalated = true;
+      document.getElementById('emCountdownBox').classList.add('hidden');
+      document.getElementById('emEscalatedBox').classList.remove('hidden');
+      const e = state.eventHistory.find(x => x.id === state.activeEmergencyEventId);
+      if (e) { e.alertStatus = 'Escalated (Simulated)'; e.caregiverStatus = 'Simulated Notification Sent'; renderHistoryTable(); }
+    } else {
+      document.getElementById('emCountdownNum').textContent = `${state.emergencyCountdown}s`;
+      playAlarmBeep();
+    }
+  }, 1000);
+}
+
+window.runScenarioSequence = (cls, fromDemo = false) => {
+  const rng = createRng(Date.now() % 100000), seq = generateWindowSamples(cls, rng, 25, 1 / state.samplingRateHz), now = Date.now();
+  const win = seq.map((s, i) => {
+    const x = +(s.x + state.calibration.x).toFixed(3), y = +(s.y + state.calibration.y).toFixed(3), z = +(s.z + state.calibration.z).toFixed(3);
+    const mag = +Math.sqrt(x * x + y * y + z * z).toFixed(3);
+    return { id: state.sampleId++, timeLabel: new Date(now + i * 20).toLocaleTimeString([], { hour12: false, minute: '2-digit', second: '2-digit' }), x, y, z, magnitude: mag, source: 'SIMULATED' };
+  });
+  const t0 = performance.now(), feats = extractFeaturesFromWindow(win, state.prevWindowMean, state.samplingRateHz), pred = predictTree(MODEL.root, feats);
+  pred.latencyMs = +Math.max(0.02, performance.now() - t0).toFixed(3);
+  state.prevWindowMean = feats.meanAccel;
+  state.samples = [...state.samples, ...win].slice(-60);
+  state.currentFeatures = feats;
+  state.currentPrediction = pred;
+  state.latencyHistory = [...state.latencyHistory, pred.latencyMs].slice(-50);
+  state.activityCounts[pred.predictedClass]++;
+  const snap = win[win.length - 1];
+  if (pred.predictedClass === 'FALL DETECTED') triggerEmergency(snap, feats, pred, false);
+  else if (pred.predictedClass === 'ABNORMAL MOVEMENT') { appendEvent(snap, feats, pred, 'Warning Logged', 'Monitoring'); showToast('Abnormal movement detected — warning logged.'); }
+  else { appendEvent(snap, feats, pred, 'None', 'Not Required'); showToast('Normal activity verified by Decision Tree.'); }
+  if (fromDemo) {
+    const b = document.getElementById('demoResultBox');
+    b.classList.remove('hidden');
+    b.innerHTML = `<div><span class="text-xs text-slate-500 block">Scenario Run</span><span class="font-bold">${cls}</span></div><div><span class="text-xs text-slate-500 block">Predicted Class</span>${badgeHTML(pred.predictedClass)}</div><div><span class="text-xs text-slate-500 block">Inference Latency</span><span class="font-mono font-extrabold text-purple-700">${pred.latencyMs} ms</span></div><div><span class="text-xs text-slate-500 block">Model Score</span><span class="font-bold">${pred.confidence}%</span></div><div><span class="text-xs text-slate-500 block">Timestamp</span><span class="font-mono font-bold">${new Date().toLocaleTimeString()}</span></div>`;
+  }
+  updateUI();
+};
+
+window.resetDemo = () => {
+  state.samples = []; state.prevWindowMean = 1.0; state.monitoringSeconds = 0;
+  document.getElementById('demoResultBox').classList.add('hidden');
+  showToast('Demonstration reset.');
+  updateUI();
+};
+
+window.setManualPreset = (x, y, z) => { document.getElementById('manX').value = x; document.getElementById('manY').value = y; document.getElementById('manZ').value = z; };
+window.resetCal = () => {
+  state.calibration = { x: 0, y: 0, z: 0 };
+  ['X', 'Y', 'Z'].forEach(a => { document.getElementById(`cal${a}`).value = 0; document.getElementById(`cal${a}Val`).textContent = '0.00'; });
+};
+
+function renderArch() {
+  document.getElementById('archStepsList').innerHTML = '<h3 class="text-base font-extrabold mb-3">Interactive Edge-AI System Architecture</h3>' + ARCH_STEPS.map((st, idx) => `<button onclick="selectArch(${idx})" class="w-full text-left p-3.5 rounded-xl border transition flex items-center justify-between ${state.selectedArchStep === idx ? 'bg-slate-900 text-white border-cyan-400 shadow-md' : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-800'}"><div class="flex items-center gap-3"><span class="w-7 h-7 rounded-lg bg-teal-600 text-white text-xs font-black flex items-center justify-center">${idx + 1}</span><div><div class="text-xs font-extrabold">${st.title}</div><div class="text-[11px] ${state.selectedArchStep === idx ? 'text-slate-300' : 'text-slate-500'}">${st.subtitle}</div></div></div><span class="text-[11px] font-mono px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-500 font-bold">${st.local ? 'LOCAL' : 'EXTERNAL'}</span></button>`).join('');
+  const cur = ARCH_STEPS[state.selectedArchStep];
+  document.getElementById('archDetailBox').innerHTML = `<span class="text-xs font-bold uppercase text-purple-700">${cur.badge}</span><h4 class="text-lg font-black">${cur.title}</h4><p class="text-sm text-slate-600">${cur.details}</p><div class="pt-3 border-t border-slate-100 flex justify-between text-xs"><span class="text-slate-500">Execution Budget:</span><span class="font-mono font-bold text-teal-700">${cur.latency}</span></div><div class="p-3 rounded-xl bg-teal-50 border border-teal-200 text-xs mt-2"><strong class="text-teal-900 block mb-1">Edge Computing (Local Node)</strong>Real-time inference (&lt;1 ms), local fall decisions, offline operation.</div><div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs"><strong class="text-slate-800 block mb-1">Cloud (Optional)</strong>Long-term backup and remote caregiver sync.</div>`;
+}
+window.selectArch = i => { state.selectedArchStep = i; renderArch(); };
+
+function switchPage(page) {
+  state.activePage = page;
+  document.querySelectorAll('.page-section').forEach(el => el.classList.add('hidden'));
+  document.getElementById(`page-${page}`).classList.remove('hidden');
+  document.querySelectorAll('.nav-btn').forEach(b => {
+    const act = b.dataset.nav === page;
+    if (b.dataset.nav === 'demo') return;
+    b.className = `nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition ${act ? 'bg-teal-500/20 text-cyan-300 border border-cyan-500/30' : 'text-slate-300 hover:bg-slate-800/60'}`;
+  });
+  const titles = { dashboard: 'Dashboard', sensors: 'Live Sensor Monitoring', features: 'Feature Extraction', model: 'Decision Tree Model', detection: 'Fall Detection', emergency: 'Emergency Assistance', history: 'Event History', analytics: 'Analytics & Reports', architecture: 'Edge Architecture', demo: 'Live Demonstration Mode', about: 'About Project' };
+  document.getElementById('pageTitle').textContent = titles[page] || 'Dashboard';
+  document.getElementById('sidebar').classList.add('-translate-x-full');
+  const main = document.getElementById('mainContent');
+  main.classList.remove('eg-page-enter'); void main.offsetWidth; main.classList.add('eg-page-enter');
+  updateUI();
+}
+
+function syncPatientUI() {
+  document.getElementById('dashPatientName').textContent = state.patient.name;
+  document.getElementById('dashPatientAge').textContent = `${state.patient.age} yrs`;
+  document.getElementById('dashPatientMeta').textContent = `ID: ${state.patient.patientId} • ${state.patient.room}`;
+  document.getElementById('headerPatientSub').textContent = `Patient: ${state.patient.name} • ID: ${state.patient.patientId}`;
+  document.getElementById('dashContactName').textContent = state.patient.emergencyContactName;
+  document.getElementById('dashContactPhone').textContent = state.patient.emergencyContactPhone;
+  document.getElementById('emPageContactName').textContent = state.patient.emergencyContactName;
+  document.getElementById('emPageContactPhone').textContent = state.patient.emergencyContactPhone;
+  document.getElementById('emPageCallLink').href = `tel:${state.patient.emergencyContactPhone.replace(/[^+\d]/g, '')}`;
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  lucide.createIcons();
+  initCharts();
+  syncPatientUI();
+  renderHistoryTable();
+  renderArch();
+  renderTreeSVG();
+
+  document.querySelectorAll('.nav-btn').forEach(b => b.addEventListener('click', () => switchPage(b.dataset.nav)));
+  document.getElementById('openSidebarBtn').addEventListener('click', () => document.getElementById('sidebar').classList.remove('-translate-x-full'));
+  document.getElementById('closeSidebarBtn').addEventListener('click', () => document.getElementById('sidebar').classList.add('-translate-x-full'));
+
+  document.getElementById('editProfileBtn').addEventListener('click', () => {
+    document.getElementById('inpName').value = state.patient.name;
+    document.getElementById('inpAge').value = state.patient.age;
+    document.getElementById('inpContactName').value = state.patient.emergencyContactName;
+    document.getElementById('inpContactPhone').value = state.patient.emergencyContactPhone;
+    document.getElementById('profileEditForm').classList.toggle('hidden');
+  });
+  document.getElementById('saveProfileBtn').addEventListener('click', () => {
+    state.patient.name = document.getElementById('inpName').value || state.patient.name;
+    state.patient.age = Number(document.getElementById('inpAge').value) || 74;
+    state.patient.emergencyContactName = document.getElementById('inpContactName').value || state.patient.emergencyContactName;
+    state.patient.emergencyContactPhone = document.getElementById('inpContactPhone').value || state.patient.emergencyContactPhone;
+    try { localStorage.setItem('elderguard_patient_v1', JSON.stringify(state.patient)); } catch (e) {}
+    document.getElementById('profileEditForm').classList.add('hidden');
+    syncPatientUI();
+    showToast('Demo patient profile updated.');
+  });
+
+  const toggleStream = (force) => {
+    state.isStreaming = force !== undefined ? force : !state.isStreaming;
+    document.getElementById('headerToggleStreamBtn').querySelector('span').textContent = state.isStreaming ? 'Pause' : 'Start';
+    document.getElementById('dashMonStatus').textContent = state.isStreaming ? 'Active' : 'Paused';
+    document.getElementById('sysSensor').textContent = state.isStreaming ? 'Connected (Simulated)' : 'Paused';
+    document.getElementById('sidebarStreamLabel').innerHTML = state.isStreaming ? `<span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> ${state.samplingRateHz} Hz Sim` : 'Paused';
+  };
+  document.getElementById('headerToggleStreamBtn').addEventListener('click', () => toggleStream());
+  document.getElementById('btnStartSensor').addEventListener('click', () => toggleStream(true));
+  document.getElementById('btnPauseSensor').addEventListener('click', () => toggleStream(false));
+  document.getElementById('btnResetSensor').addEventListener('click', () => window.resetDemo());
+  document.getElementById('samplingRateSelect').addEventListener('change', e => {
+    state.samplingRateHz = Number(e.target.value);
+    document.getElementById('dashChartSub').textContent = `Magnitude = √(X² + Y² + Z²) • Sampling Rate: ${state.samplingRateHz} Hz (SIMULATED)`;
+    toggleStream(state.isStreaming);
+  });
+
+  ['X', 'Y', 'Z'].forEach(a => document.getElementById(`cal${a}`).addEventListener('input', e => {
+    const v = parseFloat(e.target.value);
+    state.calibration[a.toLowerCase()] = v;
+    document.getElementById(`cal${a}Val`).textContent = v.toFixed(2);
+  }));
+
+  document.getElementById('manualForm').addEventListener('submit', e => {
+    e.preventDefault();
+    const x = parseFloat(document.getElementById('manX').value), y = parseFloat(document.getElementById('manY').value), z = parseFloat(document.getElementById('manZ').value);
+    const err = document.getElementById('manualErr');
+    if (Number.isNaN(x) || Number.isNaN(y) || Number.isNaN(z) || Math.abs(x) > 16 || Math.abs(y) > 16 || Math.abs(z) > 16) {
+      err.textContent = 'Enter valid numeric X, Y, Z values within ±16 g.'; err.classList.remove('hidden'); return;
+    }
+    err.classList.add('hidden');
+    const mag = +Math.sqrt(x * x + y * y + z * z).toFixed(3), now = new Date();
+    const win = Array.from({ length: 25 }, (_, i) => {
+      const f = i === 12 ? 1 : (mag > 2.2 && i > 13 ? 0.35 : 0.92);
+      const sx = +(x * f).toFixed(3), sy = +(y * f).toFixed(3), sz = +(z * f).toFixed(3);
+      return { id: state.sampleId++, timeLabel: now.toLocaleTimeString([], { hour12: false, minute: '2-digit', second: '2-digit' }), x: sx, y: sy, z: sz, magnitude: +Math.sqrt(sx*sx+sy*sy+sz*sz).toFixed(3), source: 'MANUAL' };
+    });
+    const t0 = performance.now(), feats = extractFeaturesFromWindow(win, state.prevWindowMean, state.samplingRateHz), pred = predictTree(MODEL.root, feats);
+    pred.latencyMs = +Math.max(0.02, performance.now() - t0).toFixed(3);
+    state.samples = [...state.samples, ...win.slice(-10)].slice(-60);
+    state.currentFeatures = feats; state.currentPrediction = pred;
+    state.latencyHistory = [...state.latencyHistory, pred.latencyMs].slice(-50);
+    state.activityCounts[pred.predictedClass]++;
+    if (pred.predictedClass === 'FALL DETECTED') triggerEmergency(win[12], feats, pred, false);
+    else { appendEvent(win[12], feats, pred, pred.predictedClass === 'ABNORMAL MOVEMENT' ? 'Warning Logged' : 'None', 'Not Required'); showToast(`Manual reading classified as ${pred.predictedClass}.`); }
+    updateUI();
+  });
+
+  document.getElementById('validateJsonBtn').addEventListener('click', () => {
+    const msg = document.getElementById('jsonMsg'); msg.classList.remove('hidden');
+    try {
+      const p = JSON.parse(document.getElementById('jsonInputBox').value);
+      if (!p || !Array.isArray(p.readings) || !p.readings.length) throw new Error('Missing readings array.');
+      const r = p.readings[0];
+      if (typeof r.x !== 'number' || typeof r.y !== 'number' || typeof r.z !== 'number') throw new Error('x, y, z must be numbers.');
+      window.setManualPreset(r.x, r.y, r.z);
+      msg.className = 'text-xs p-2.5 rounded-lg font-medium bg-emerald-50 text-emerald-800';
+      msg.textContent = `Validated payload from ${p.deviceId || 'Device'}. Loaded into Manual Tester.`;
+    } catch (er) {
+      msg.className = 'text-xs p-2.5 rounded-lg font-medium bg-red-50 text-red-700';
+      msg.textContent = `Invalid JSON: ${er.message}`;
+    }
+  });
+
+  document.getElementById('treeDepthSelect').addEventListener('change', e => {
+    state.treeDepth = Number(e.target.value);
+    MODEL = trainTree(DATASETS.train, state.treeDepth);
+    state.currentPrediction = predictTree(MODEL.root, state.currentFeatures);
+    updateUI();
+  });
+
+  const fireTestAlert = () => {
+    const snap = state.samples[state.samples.length - 1] || { x: 0, y: 0, z: 1, magnitude: 1, source: 'SIMULATED' };
+    triggerEmergency(snap, state.currentFeatures, { ...state.currentPrediction, predictedClass: 'FALL DETECTED' }, true);
+  };
+  document.getElementById('headerTestAlertBtn').addEventListener('click', fireTestAlert);
+  document.getElementById('pageTestAlertBtn').addEventListener('click', fireTestAlert);
+  document.getElementById('cancelAlertBtn').addEventListener('click', () => {
+    if (countdownTimer) clearInterval(countdownTimer);
+    document.getElementById('emergencyModal').classList.add('hidden');
+    const e = state.eventHistory.find(x => x.id === state.activeEmergencyEventId);
+    if (e) { e.alertStatus = 'Cancelled by User'; e.caregiverStatus = 'User Confirmed Safe'; renderHistoryTable(); }
+    showToast("Alert cancelled — status marked 'I'm Safe'.");
+  });
+  document.getElementById('openEmergencyPageBtn').addEventListener('click', () => {
+    document.getElementById('emergencyModal').classList.add('hidden');
+    switchPage('emergency');
+  });
+  const toggleMute = () => {
+    state.soundMuted = !state.soundMuted;
+    document.getElementById('toggleMuteBtn').textContent = state.soundMuted ? 'Muted' : 'Enabled';
+  };
+  document.getElementById('modalMuteBtn').addEventListener('click', toggleMute);
+  document.getElementById('toggleMuteBtn').addEventListener('click', toggleMute);
+  document.getElementById('cfgCountdownRange').addEventListener('input', e => {
+    state.configuredCountdown = Number(e.target.value);
+    document.getElementById('cfgCountdownLabel').textContent = `${state.configuredCountdown} seconds`;
+  });
+
+  document.getElementById('exportCsvBtn').addEventListener('click', () => {
+    if (!state.eventHistory.length) { showToast('No events to export yet.'); return; }
+    const hdr = ['Event ID','Timestamp','Magnitude','Classification','Model Score','Latency ms','Alert Status','Caregiver Status'];
+    const rows = state.eventHistory.map(e => [e.id, `"${e.timestamp}"`, e.sensorSnapshot.magnitude, `"${e.classification}"`, e.confidence, e.latencyMs, `"${e.alertStatus}"`, `"${e.caregiverStatus}"`]);
+    const blob = new Blob([[hdr.join(','), ...rows.map(r => r.join(','))].join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = url; a.download = 'elderguard-events.csv'; a.click(); URL.revokeObjectURL(url);
+    showToast('Exported CSV.');
+  });
+  document.getElementById('clearHistBtn').addEventListener('click', () => {
+    state.eventHistory = [];
+    try { localStorage.removeItem('elderguard_history_v1'); } catch (e) {}
+    renderHistoryTable();
+  });
+  document.getElementById('toggleInternetBtn').addEventListener('click', () => {
+    state.internetConnected = !state.internetConnected;
+    document.getElementById('netStatusTitle').textContent = state.internetConnected ? 'Internet Connectivity: ONLINE (Cloud Sync Optional)' : 'Internet Connectivity: OFFLINE (Internet Disconnected)';
+    document.getElementById('toggleInternetBtn').textContent = state.internetConnected ? 'Simulate Internet Disconnection' : 'Restore Internet';
+  });
+
+  // Streaming Loop
+  setInterval(() => {
+    if (!state.isStreaming) return;
+    state.tick++;
+    state.pipelineStage = (state.pipelineStage + 1) % 5;
+    const t = state.tick * (1 / state.samplingRateHz);
+    const x = +(Math.sin(t * 7.2) * 0.11 + (Math.random() - 0.5) * 0.04 + state.calibration.x).toFixed(3);
+    const y = +(Math.cos(t * 6.5) * 0.08 + (Math.random() - 0.5) * 0.04 + state.calibration.y).toFixed(3);
+    const z = +(1.0 + Math.sin(t * 14.0) * 0.06 + (Math.random() - 0.5) * 0.04 + state.calibration.z).toFixed(3);
+    const mag = +Math.sqrt(x * x + y * y + z * z).toFixed(3);
+    state.samples.push({ id: state.sampleId++, timeLabel: new Date().toLocaleTimeString([], { hour12: false, minute: '2-digit', second: '2-digit' }), x, y, z, magnitude: mag, source: 'SIMULATED' });
+    state.samples = state.samples.slice(-60);
+    if (state.samples.length >= 10) {
+      const t0 = performance.now();
+      const feats = extractFeaturesFromWindow(state.samples.slice(-25), state.prevWindowMean, state.samplingRateHz);
+      const pred = predictTree(MODEL.root, feats);
+      pred.latencyMs = +Math.max(0.02, performance.now() - t0).toFixed(3);
+      state.prevWindowMean = feats.meanAccel;
+      state.currentFeatures = feats;
+      state.currentPrediction = pred;
+      state.latencyHistory = [...state.latencyHistory, pred.latencyMs].slice(-50);
+      state.activityCounts[pred.predictedClass]++;
+    }
+    updateUI();
+  }, 220);
+
+  setInterval(() => { if (state.isStreaming) state.monitoringSeconds++; }, 1000);
+});
+</script>
+</body>
+</html>
